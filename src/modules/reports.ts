@@ -6,6 +6,7 @@ import { toCsv } from '../csv.ts';
 import { PDF_MAX, readable, toPdf, toXlsx } from '../export.ts';
 import { sql, type Row, type Sql, type Tx } from '../db.ts';
 import { conflict, forbidden, notFound } from '../errors.ts';
+import { standAlerts } from './stands.ts';
 import { fullDocument, idParam, maskedDocument, page, text } from '../inputs.ts';
 
 const eligibleSql = (eventId: string) => sql`
@@ -89,6 +90,7 @@ export function reportRoutes(app: App, d: Deps) {
         (SELECT count(*)::int FROM mission_completions c JOIN missions m ON m.id = c.mission_id WHERE m.event_id = ${ev}) AS "missionsCompleted",
         (SELECT count(*)::int FROM shops WHERE event_id = ${ev} AND status = 'active' AND category <> 'patrocinador') AS "activeShops", (SELECT count(*)::int FROM shops WHERE event_id = ${ev} AND status = 'active' AND category = 'patrocinador') AS "activeSponsors",
         (SELECT count(*)::int FROM notifications WHERE status = 'failed') AS "mailFailed", (SELECT count(*)::int FROM notifications WHERE status = 'pending' AND created_at < ${new Date(d.now().getTime() - 10 * 60_000)}) AS "mailWaiting"`)),
+      ...(await standAlerts(t, d, ev)),
       byShop: await t.rows(sql`SELECT sh.name, count(*)::int AS tickets, sum(p.amount_usd) AS "revenueUsd" FROM sales s JOIN shops sh ON sh.id = s.shop_id JOIN payments p ON p.sale_id = s.id WHERE s.event_id = ${ev} AND s.status = 'confirmed' GROUP BY sh.name ORDER BY 2 DESC`),
       byType: await t.rows(sql`SELECT tt.name, count(*)::int AS tickets, sum(p.amount_usd) AS "revenueUsd" FROM sales s JOIN ticket_types tt ON tt.id = s.ticket_type_id JOIN payments p ON p.sale_id = s.id WHERE s.event_id = ${ev} AND s.status = 'confirmed' GROUP BY tt.name ORDER BY 2 DESC`),
       byDay: await t.rows(sql`SELECT v.day, count(c.id)::int AS admitted FROM event_days v LEFT JOIN check_ins c ON c.event_day_id = v.id WHERE v.event_id = ${ev} GROUP BY v.day ORDER BY v.day`),

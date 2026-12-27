@@ -45,6 +45,8 @@ Esto **no** demuestra las 5.000 personas simultáneas. Esa prueba se hace en la 
 
 La imagen de producción sí está comprobada: GitHub la construye, la arranca con PostgreSQL 18 y verifica que migra, espera a la base y responde.
 
+- Conexión con los stands de `isekai-store`: probada con las dos aplicaciones corriendo en local. Falta en producción.
+
 ## No construido todavía
 
 - **Venta por la web al público.** No tenía pantallas en el diseño aprobado. La regla sí está decidida: el QR sale solo después de verificar el pago

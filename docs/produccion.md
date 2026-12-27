@@ -30,6 +30,16 @@ Railway cobra por uso. Los respaldos y la recuperación a un momento exacto nece
 5. Vuelve a desplegar `correos`. La web espera sola a que termine la base.
 6. En el registro del despliegue de `correos` aparece tu enlace para crear la contraseña. Vence en 72 horas y sirve una vez. Si venció, vuelve a desplegar y saldrá otro.
 
+### Conectar los stands de la web
+
+La boletería pregunta cada minuto a `isekaiworld.co` qué stands están pagados por completo. La web nunca crea cuentas ni cupos: cada stand espera en «Tiendas y permisos» hasta que lo apruebas.
+
+1. `correos` lleva `STANDS_URL` y `STANDS_KEY`. Al desplegar, su registro muestra la clave **pública**.
+2. En el servicio de la web, esa clave va en `BOLETERIA_PUBLIC_KEY`. Para apagar la conexión, quítala.
+3. Un stand pagado con Cashea aparece cuando en la web se confirma su orden o se registra el resto como pagado.
+
+Si un stand se anula en la web, su tienda se bloquea sola. Si se anulan más de tres en una hora, no se bloquea ninguna y te pregunta: suele ser un error.
+
 ### Guarda las claves ese mismo día
 
 Copia `ENC_KEYS` y `HASH_KEY` del servicio `correos` a un gestor de contraseñas. **Sin ellas, un respaldo de la base no sirve:** no se recuperan cédulas, teléfonos, comprobantes ni códigos QR. Después puedes sellarlas en Railway.
@@ -69,6 +79,7 @@ Haz este ensayo **antes** de cargar datos reales. El historial no se puede borra
 | Un despliegue salió mal | Railway mantiene la versión anterior si la nueva no arranca. Si arrancó pero falla, vuelve a la anterior desde Deployments |
 | Se cobró a una cuenta equivocada | «Fechas y módulos» → Suspender ahora la venta. Luego revisa «Cuenta de cobro cambiada» en la auditoría |
 | Se perdió el teléfono de alguien del equipo | «Personas» → Bloquear. Se cierra al instante |
+| «Sin conexión con la web» | Las tiendas con acceso siguen igual. Revisa que la web responda y que `BOLETERIA_PUBLIC_KEY` sea la del registro de `correos` |
 | No llegan los correos | El Resumen lo avisa y permite reintentar. Los boletos siguen siendo válidos |
 | Datos dañados | Restaura la base a un momento anterior como servicio nuevo, compárala y cambia la conexión |
 | Se filtró una clave de cifrado | Agrega una nueva delante en `ENC_KEYS`: `2:nueva,1:anterior`. **No quites la anterior:** los datos viejos la necesitan |

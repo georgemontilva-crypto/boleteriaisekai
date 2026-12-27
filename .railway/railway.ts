@@ -30,6 +30,7 @@ export default defineRailway(() => {
     env: {
       ...common, DB_POOL_MAX: '3',
       APP_DB_PASSWORD: secret('${{secret(40)}}'), ENC_KEYS: secret(KEY32), HASH_KEY: secret(KEY32),
+      STANDS_URL: 'https://www.isekaiworld.co/api/boleteria/stands', STANDS_KEY: secret(KEY32), // la clave pública sale en el registro y va en la web
       MIGRATION_DATABASE_URL: db.env.DATABASE_URL, DATABASE_URL: url('${{APP_DB_PASSWORD}}'),
       ADMIN_EMAIL: preserve(), ADMIN_NAME: preserve(), RESEND_API_KEY: preserve(), MAIL_FROM: preserve(),
     },

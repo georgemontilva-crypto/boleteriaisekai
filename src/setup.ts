@@ -3,6 +3,7 @@ import type { Deps } from './context.ts';
 import { sql, type Tx } from './db.ts';
 import { makeDeps } from './deps.ts';
 import { createInvite } from './modules/auth.ts';
+import { publicKey } from './stands.ts';
 
 /** Crea la edición 2027 con sus tipos de boleto, rangos y métodos de cobro (sin cuentas: se cargan en el panel). */
 export async function seedEvent(t: Tx) {
@@ -41,6 +42,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
   const d = makeDeps(), { ADMIN_EMAIL, ADMIN_NAME } = process.env;
   await checkStorage(d).catch((e) => { throw new Error('El almacén de comprobantes no funciona: ' + e.message); });
   console.log('Almacén de comprobantes: correcto');
+  if (d.cfg.STANDS_KEY) console.log('Clave pública para la web (BOLETERIA_PUBLIC_KEY, no es secreta): ' + publicKey(d.cfg.STANDS_KEY));
   await d.db.tx('none', async (t) => {
     if (!(await t.one(sql`SELECT 1 FROM events`))) { await seedEvent(t); console.log('Evento 2027 creado'); }
     if (!ADMIN_EMAIL || !ADMIN_NAME) { console.log('Sin ADMIN_EMAIL y ADMIN_NAME: no se creó el administrador. Agrégalos y vuelve a desplegar.'); return; }

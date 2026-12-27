@@ -65,9 +65,9 @@ describe('Detrás de Railway', () => {
   it('la infraestructura es coherente: sin secretos escritos y con la conexión de dueño fuera de la web', async () => {
     const def = await (infra as any)(createRailwayContext({}), project), all = def.resources.flat(), at = (n: string) => all.find((x: any) => x.type === 'service' && x.name === n), text = JSON.stringify(def);
     const vars = (n: string) => at(n).variables, web = JSON.stringify(vars('web')), jobs = JSON.stringify(vars('correos'));
-    expect(web).toContain('CLIENT_IP_HEADER'); for (const k of ['MIGRATION_DATABASE_URL', 'RESEND_API_KEY', 'ADMIN_EMAIL']) { expect(web).not.toContain(k); expect(jobs).toContain(k); }
+    expect(web).toContain('CLIENT_IP_HEADER'); for (const k of ['MIGRATION_DATABASE_URL', 'RESEND_API_KEY', 'ADMIN_EMAIL', 'STANDS_KEY']) { expect(web).not.toContain(k); expect(jobs).toContain(k); }
     for (const k of ['ENC_KEYS', 'HASH_KEY', 'DATABASE_URL', 'APP_ORIGIN', 'S3_BUCKET', 'S3_ENDPOINT']) { expect(web).toContain(k); expect(jobs).toContain(k); }
-    for (const n of ['web', 'correos']) for (const [k, v] of Object.entries<any>(vars(n))) if (/KEY|PASSWORD|SECRET/.test(k)) expect(v.type, `${n}.${k}`).not.toBe('literal'); expect(text.match(/"generator"/g)).toHaveLength(3); // cada clave se genera una vez y la web la toma prestada
+    for (const n of ['web', 'correos']) for (const [k, v] of Object.entries<any>(vars(n))) if (/KEY|PASSWORD|SECRET/.test(k)) expect(v.type, `${n}.${k}`).not.toBe('literal'); expect(text.match(/"generator"/g)).toHaveLength(4); // cada clave se genera una vez y la web la toma prestada
     expect(all.map((x: any) => x.type).sort()).toEqual(['bucket', 'database', 'service', 'service']);
   });
 });

@@ -10,6 +10,7 @@ import { PDFDocument, rgb } from 'pdf-lib';
 import sharp from 'sharp';
 import { encode } from 'uqr';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { syncStands } from '../src/stands.ts';
 import { PASSWORD, SATURDAY, world, type World } from './harness.ts';
 
 const CHROME = process.env.CHROME_PATH ?? '/usr/bin/google-chrome', SHOTS = process.env.SHOTS, ready = existsSync(CHROME) && existsSync(new URL('../web-dist/index.html', import.meta.url));
@@ -66,6 +67,16 @@ describe.skipIf(!ready)('Recorridos en el navegador', () => {
     await admin.c.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: base }); await p.getByRole('button', { name: 'Copiar enlace' }).click(); invite = await p.evaluate(() => navigator.clipboard.readText()); expect(invite).toMatch(/\/invitacion#/);
   }, 120_000);
 
+  it('un stand pagado en la web aparece en el panel y se aprueba con un toque', async () => {
+    const { p } = admin, st = (id: number, o: object = {}) => ({ id, paid: true as const, stand: 'GG-0' + id, plan: 'gran_gremio' as const, business: 'Nébula Manga ' + id, contact: 'Leo Rivas', email: `leo${id}@test.co`, ...o });
+    await syncStands(w.d, async () => [st(1), st(2, { plan: 'mercader', stand: 'M-12' }), st(3, { email: null })]);
+    await p.goto(base + '/admin'); await p.getByText('Hay 3 stands por revisar').waitFor(); await p.getByRole('link', { name: 'Revisar', exact: true }).click(); const box = p.getByRole('region', { name: 'Stands de la web' });
+    await box.getByText('vende hasta 539 boletos').first().waitFor(); await shot(p, '05b-stands', true); await fits(p); expect(await box.getByRole('button', { name: 'Aprobar acceso' }).count()).toBe(2);
+    const row = box.locator('.list > div', { hasText: 'Nébula Manga 1' }); await row.getByRole('button', { name: 'Aprobar acceso' }).click(); const step = p.getByRole('dialog').getByLabel('Código de 6 dígitos'), ok = p.getByText('Invitación lista'); await step.or(ok).first().waitFor();
+    if (await step.isVisible()) { await tick(); await step.fill(w.root.totp()); await p.getByRole('dialog').getByRole('button', { name: 'Confirmar' }).click(); }
+    await ok.waitFor(); await p.keyboard.press('Escape'); await p.getByRole('row', { name: /Nébula Manga 1/ }).waitFor();
+    await syncStands(w.d, async () => [st(1, { plan: 'gremio' })]); await p.reload(); await box.getByText('La web cambió sus datos').waitFor(); await shot(p, '05c-cambio', true); await fits(p); await box.locator('.list > div', { hasText: 'Nébula Manga 1' }).getByRole('button', { name: 'Dejar como está' }).click(); await box.getByText('La web cambió sus datos').waitFor({ state: 'detached' });
+  });
   it('la tienda crea su clave y vende con foto del comprobante', async () => {
     await w.batch(t.fan_box!, 10); seller = await open(); const { p } = seller;
     await p.goto(invite); await p.getByLabel('Contraseña').fill(PASSWORD); await p.getByLabel('Repítela').fill(PASSWORD); await p.getByRole('button', { name: 'Guardar y entrar' }).click(); await p.waitForURL('**/tienda'); await p.getByText('boletos por vender').waitFor(); await shot(p, '10-tienda', true); await fits(p);

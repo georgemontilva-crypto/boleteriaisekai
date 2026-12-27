@@ -13,6 +13,7 @@ import { checkinRoutes } from './modules/checkin.ts';
 import { levelPassRoutes } from './modules/levelpass.ts';
 import { reportRoutes } from './modules/reports.ts';
 import { salesRoutes } from './modules/sales.ts';
+import { standRoutes } from './modules/stands.ts';
 import { templateRoutes } from './modules/templates.ts';
 import { ticketRoutes } from './modules/tickets.ts';
 import { sessionGuard } from './session.ts';
@@ -58,6 +59,7 @@ export async function buildApp(d: Deps, opts: { logger?: boolean | { stream: { w
     api.addHook('onSend', async (_r, reply) => { if (!reply.hasHeader('cache-control')) reply.header('cache-control', 'no-store'); });
     authRoutes(api as App, d);
     adminRoutes(api as App, d);
+    standRoutes(api as App, d);
     ticketRoutes(api as App, d);
     checkinRoutes(api as App, d);
     levelPassRoutes(api as App, d);

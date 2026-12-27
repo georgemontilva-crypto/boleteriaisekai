@@ -36,6 +36,9 @@ const schema = z.object({
   S3_BUCKET: z.string().optional(),
   S3_ACCESS_KEY_ID: z.string().optional(),
   S3_SECRET_ACCESS_KEY: z.string().optional(),
+  /** Stands pagados en la web. Los dos van solo en el servicio de correos; sin ellos la conexión queda apagada */
+  STANDS_URL: z.url().optional(),
+  STANDS_KEY: key32.optional(),
   RESEND_API_KEY: z.string().optional(),
   MAIL_FROM: z.string().default('Isekai World <boletos@isekaiworld.co>'),
 }).superRefine((c, ctx) => {
@@ -43,6 +46,8 @@ const schema = z.object({
     ctx.addIssue({ code: 'custom', message: 'STORAGE_DRIVER=s3 necesita S3_ENDPOINT, S3_BUCKET, S3_ACCESS_KEY_ID y S3_SECRET_ACCESS_KEY' });
   }
   if (c.NODE_ENV === 'production' && c.STORAGE_DRIVER === 'local' && !c.ALLOW_LOCAL_STORAGE) ctx.addIssue({ code: 'custom', message: 'STORAGE_DRIVER=local perdería los comprobantes en cada despliegue: usa s3' });
+  if (!c.STANDS_URL !== !c.STANDS_KEY) ctx.addIssue({ code: 'custom', message: 'STANDS_URL y STANDS_KEY van juntas' });
+  if (c.NODE_ENV === 'production' && c.STANDS_URL && !c.STANDS_URL.startsWith('https://')) ctx.addIssue({ code: 'custom', message: 'STANDS_URL debe usar https en producción' });
   if (c.APP_ORIGIN.endsWith('/')) ctx.addIssue({ code: 'custom', message: 'APP_ORIGIN va sin barra al final' });
   if (c.NODE_ENV === 'production' && !c.APP_ORIGIN.startsWith('https://')) ctx.addIssue({ code: 'custom', message: 'APP_ORIGIN debe usar https en producción' });
 });

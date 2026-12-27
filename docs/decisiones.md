@@ -27,6 +27,15 @@
 - **En producción no se permite guardar comprobantes en el disco del servidor**, porque se borra en cada despliegue.
 - **La configuración de Railway va en `.railway/railway.ts`.** Los servicios nuevos ya no aceptan `railway.json`.
 
+## Conexión con la web de Isekai World
+
+- **La boletería pregunta; la web contesta.** Así no se abre ninguna entrada nueva hacia el sistema que maneja boletos y dinero.
+- **La web guarda solo una clave pública.** Quien entre a la web no obtiene nada con lo que hacerse pasar por la boletería.
+- **Lo que dice la web no da acceso: crea una solicitud.** Si alguien altera la web e inventa un stand, administración lo ve antes de que pueda vender.
+- **Los cupos y la comisión de cada plan están aquí**, no en la respuesta de la web.
+- **Un cambio de plan o de correo se avisa y no se aplica solo.** Cambiar el correo sería una forma de quedarse con la tienda de otro.
+- **Anular un stand sí bloquea su tienda sola**, salvo que sean más de tres en una hora: eso suele ser un fallo de la web.
+
 ## Concurrencia
 
 - Dos ventas simultáneas toman boletos distintos (`FOR UPDATE SKIP LOCKED`).
