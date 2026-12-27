@@ -19,18 +19,19 @@ import { sessionGuard } from './session.ts';
 import { serveWeb, webPage } from './web.ts';
 
 export async function buildApp(d: Deps, opts: { logger?: boolean | { stream: { write(s: string): void } }; rateLimit?: boolean } = {}) {
+  // La IP real la da el proxy en una cabecera que él mismo reescribe. No se usa X-Forwarded-For: la puede traer el cliente.
+  const header = d.cfg.CLIENT_IP_HEADER;
+  const proxyIp = (r: { headers: Record<string, unknown> }) => { const ip = header ? r.headers[header] : undefined; return typeof ip === 'string' && isIP(ip.trim()) ? ip.trim() : null; };
   const app = Fastify({
     // Sin lo que va después de «?»: ahí viajan nombres y cédulas cuando administración busca
-    logger: opts.logger ? { redact: ['err.detail', 'err.where'], ...(typeof opts.logger === 'object' ? opts.logger : {}), serializers: { req: (r: any) => ({ method: r.method, url: r.url.split('?')[0], ip: r.ip }) } } : false,
+    logger: opts.logger ? { redact: ['err.detail', 'err.where'], ...(typeof opts.logger === 'object' ? opts.logger : {}), serializers: { req: (r: any) => ({ method: r.method, url: r.url.split('?')[0], ip: proxyIp(r) ?? r.ip }) } } : false,
     bodyLimit: 256 * 1024, requestTimeout: 30_000,
     genReqId: () => crypto.randomUUID(),
   }) as unknown as App;
   app.setValidatorCompiler(validatorCompiler);
   app.setSerializerCompiler(serializerCompiler);
 
-  // La IP real la da el proxy en una cabecera que él mismo reescribe. No se usa X-Forwarded-For: la puede traer el cliente.
-  const header = d.cfg.CLIENT_IP_HEADER;
-  if (header) app.addHook('onRequest', async (r) => { const ip = r.headers[header]; if (typeof ip === 'string' && isIP(ip.trim())) Object.defineProperty(r, 'ip', { value: ip.trim() }); });
+  if (header) app.addHook('onRequest', async (r) => { const ip = proxyIp(r); if (ip) Object.defineProperty(r, 'ip', { value: ip }); });
 
   await app.register(helmet, { contentSecurityPolicy: { directives: { defaultSrc: ["'none'"], frameAncestors: ["'none'"] } }, hsts: { maxAge: 31_536_000, includeSubDomains: true }, crossOriginResourcePolicy: { policy: 'same-origin' } });
   await app.register(cookie);

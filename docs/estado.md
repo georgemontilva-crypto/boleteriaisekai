@@ -1,6 +1,6 @@
 # Estado y pendientes
 
-Actualizado: 27 de diciembre de 2026, versión 0.5.0 (Fase 4, preparada para montarse en producción).
+Actualizado: 27 de diciembre de 2026, versión 0.5.0. **Montada en Railway** con la base vacía: falta el administrador, el correo y el ensayo. No está abierta a ventas.
 
 ## Casos de prueba de la especificación
 
@@ -40,8 +40,8 @@ Esto **no** demuestra las 5.000 personas simultáneas. Esa prueba se hace en la 
 
 - Cámara, linterna, compartir e instalación en teléfonos físicos, sobre todo iPhone.
 - Correos con Resend: se probó la cola y los reintentos, no un envío real.
-- Comprobantes en S3: se probó contra un servidor simulado, no contra un proveedor.
-- `.railway/railway.ts`: sus tipos y su resultado están revisados, pero todavía no se ha aplicado en una cuenta de Railway.
+- Comprobantes: el almacén real de Railway guarda y devuelve un archivo de prueba en cada despliegue. Falta una venta completa con foto.
+- `.railway/railway.ts`: los servicios se crearon con esta misma configuración, pero desde el conector de Railway, no con `railway config apply`.
 
 La imagen de producción sí está comprobada: GitHub la construye, la arranca con PostgreSQL 18 y verifica que migra, espera a la base y responde.
 

@@ -21,6 +21,8 @@ Railway cobra por uso. Los respaldos y la recuperación a un momento exacto nece
 
 ## Montarla
 
+> El 27 de diciembre de 2026 se hizo desde el conector de Railway, con los mismos nombres y valores de `.railway/railway.ts` (claves incluidas, generadas por Railway). Los pasos 1 y 2 ya no hacen falta. Si alguna vez aplicas el archivo sobre ese proyecto, lee antes el plan completo y no aceptes nada que borre o regenere `ENC_KEYS`, `HASH_KEY`, `Postgres` o `comprobantes`.
+
 1. Instala la herramienta de Railway, entra con `railway login`, crea el proyecto y enlázalo con `railway link`.
 2. `railway config plan` muestra lo que se va a crear. Revísalo y aplica con `railway config apply`.
 3. En `correos`, agrega `ADMIN_EMAIL`, `ADMIN_NAME`, `RESEND_API_KEY` y `MAIL_FROM` (por ejemplo, `Isekai World <boletos@tudominio.com>`).

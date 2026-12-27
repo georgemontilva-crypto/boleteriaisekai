@@ -48,9 +48,9 @@ describe('Detrás de Railway', () => {
   it('toma la IP de la cabecera del proxy y nunca de X-Forwarded-For', async () => {
     const seen = async (headers: Record<string, string>) => { await new w.Client().post('/auth/login', { email: 'jorge@test.co', password: 'mala clave' }, headers); return (await w.owner.query(`SELECT host(ip::inet) AS ip FROM audit_logs WHERE action = 'login.failed' ORDER BY id DESC LIMIT 1`)).rows[0].ip; };
     expect(await seen({ 'x-real-ip': '203.0.113.7' })).toBe('127.0.0.1'); // sin configurar, no se cree a nadie
-    const { buildApp } = await import('../src/app.ts'), app = await buildApp({ ...w.d, cfg: { ...w.d.cfg, CLIENT_IP_HEADER: 'x-real-ip' } }, { rateLimit: false });
+    let log = ''; const { buildApp } = await import('../src/app.ts'), app = await buildApp({ ...w.d, cfg: { ...w.d.cfg, CLIENT_IP_HEADER: 'x-real-ip' } }, { rateLimit: false, logger: { stream: { write: (s) => { log += s; } } } });
     const via = async (headers: Record<string, string>) => { await app.inject({ method: 'POST', url: '/api/v1/auth/login', headers: { origin: w.d.cfg.APP_ORIGIN, ...headers }, payload: { email: 'jorge@test.co', password: 'mala clave' } }); return (await w.owner.query(`SELECT host(ip::inet) AS ip FROM audit_logs WHERE action = 'login.failed' ORDER BY id DESC LIMIT 1`)).rows[0].ip; };
-    expect(await via({ 'x-real-ip': '203.0.113.7', 'x-forwarded-for': '9.9.9.9, 8.8.8.8' })).toBe('203.0.113.7'); expect(await via({ 'x-forwarded-for': '9.9.9.9' })).toBe('127.0.0.1'); expect(await via({ 'x-real-ip': 'no-es-una-ip' })).toBe('127.0.0.1');
+    expect(await via({ 'x-real-ip': '203.0.113.7', 'x-forwarded-for': '9.9.9.9, 8.8.8.8' })).toBe('203.0.113.7'); expect(log).toContain('"ip":"203.0.113.7"'); expect(log).not.toContain('9.9.9.9'); expect(await via({ 'x-forwarded-for': '9.9.9.9' })).toBe('127.0.0.1'); expect(await via({ 'x-real-ip': 'no-es-una-ip' })).toBe('127.0.0.1');
     await app.close(); await w.owner.query('UPDATE users SET failed_logins = 0, locked_until = NULL').catch(() => {});
   });
   it('guarda en un almacén que usa subdominio, como el de Railway', async () => {
