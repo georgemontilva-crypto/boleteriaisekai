@@ -12,8 +12,10 @@ import { checkinRoutes } from './modules/checkin.ts';
 import { levelPassRoutes } from './modules/levelpass.ts';
 import { reportRoutes } from './modules/reports.ts';
 import { salesRoutes } from './modules/sales.ts';
+import { templateRoutes } from './modules/templates.ts';
 import { ticketRoutes } from './modules/tickets.ts';
 import { sessionGuard } from './session.ts';
+import { serveWeb, webPage } from './web.ts';
 
 export async function buildApp(d: Deps, opts: { logger?: boolean; rateLimit?: boolean } = {}) {
   const app = Fastify({
@@ -28,7 +30,7 @@ export async function buildApp(d: Deps, opts: { logger?: boolean; rateLimit?: bo
   await app.register(cookie);
   // Por conexión solo se corta lo desmedido: en el recinto miles de teléfonos comparten una dirección.
   // Los límites finos van por cuenta (en la base) y en las rutas de acceso.
-  if (opts.rateLimit !== false) await app.register(rateLimit, { max: d.cfg.RATE_LIMIT_PER_IP, timeWindow: 60_000, errorResponseBuilder: () => new AppError(429, 'too_many_requests', 'Demasiadas solicitudes. Espera un momento.') });
+  if (opts.rateLimit !== false) await app.register(rateLimit, { allowList: (r) => !r.url.startsWith('/api/'), max: d.cfg.RATE_LIMIT_PER_IP, timeWindow: 60_000, errorResponseBuilder: () => new AppError(429, 'too_many_requests', 'Demasiadas solicitudes. Espera un momento.') });
   await app.register(swagger, { openapi: { info: { title: 'Isekai World API', version: '1.0.0', description: 'Las escrituras necesitan la cookie de sesión y la cabecera X-CSRF-Token.' } }, transform: jsonSchemaTransform });
 
   app.setErrorHandler((e: any, r, reply) => {
@@ -41,7 +43,8 @@ export async function buildApp(d: Deps, opts: { logger?: boolean; rateLimit?: bo
     if (opts.logger) r.log.error(e); else if (d.cfg.NODE_ENV === 'test') console.error(e);
     return reply.status(500).send({ error: 'internal', message: 'Algo falló de nuestro lado. Inténtalo de nuevo.', requestId: r.id });
   });
-  app.setNotFoundHandler((_r, reply) => reply.status(404).send({ error: 'not_found', message: 'Esa ruta no existe' }));
+  const web = await serveWeb(app);
+  app.setNotFoundHandler((r, reply) => web && (r.method === 'GET' || r.method === 'HEAD') && !/^\/(api|assets)\/|\./.test(r.url.split('?')[0]!) ? webPage(reply) : reply.status(404).send({ error: 'not_found', message: 'Esa ruta no existe' }));
 
   await app.register(async (api) => {
     sessionGuard(api as App, d);
@@ -53,6 +56,7 @@ export async function buildApp(d: Deps, opts: { logger?: boolean; rateLimit?: bo
     levelPassRoutes(api as App, d);
     reportRoutes(api as App, d);
     await salesRoutes(api as App, d);
+    templateRoutes(api as App, d);
     api.get('/openapi.json', { config: { access: { perm: 'events.manage' } }, schema: { hide: true } as object }, async () => app.swagger());
     api.get('/health', { config: { access: 'public' }, schema: { hide: true } as object }, async () => { await d.db.pool.query('SELECT 1'); return { ok: true }; });
   }, { prefix: '/api/v1' });

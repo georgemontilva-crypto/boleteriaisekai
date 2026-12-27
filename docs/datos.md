@@ -6,7 +6,7 @@
 | Personas | `people`, `participant_profiles` | Datos tal como se dieron en cada venta, y perfil único por cédula y evento |
 | Acceso | `users`, `roles`, `permissions`, `role_permissions`, `user_roles`, `user_permissions`, `sessions`, `one_time_tokens` | Equipo, permisos y excepciones por persona, sesiones, invitaciones y códigos |
 | Establecimientos | `shops`, `shop_members`, `staff_assignments` | Tiendas y patrocinadores, quién trabaja en cada uno, y qué días y puerta tiene el staff |
-| Boletos | `ticket_types`, `ticket_type_components`, `ticket_batches`, `tickets` | Tipos, contenido del Fan Box, lotes y unidades vendibles |
+| Boletos | `ticket_types`, `ticket_type_components`, `ticket_batches`, `tickets`, `ticket_templates` | Tipos, contenido del Fan Box, lotes, unidades vendibles y diseño |
 | Entradas | `ticket_entitlements`, `entitlement_days`, `ticket_assignments` | Derecho de acceso con su QR, días incluidos e historial de titulares |
 | Venta | `sales`, `payments`, `payment_receipts`, `payment_methods`, `exchange_rates` | Venta, pago, comprobante, cuentas de cobro y tasa |
 | Puerta | `check_ins`, `scan_attempts` | Ingresos (uno por entrada y día) y todas las lecturas |

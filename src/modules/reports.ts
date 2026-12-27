@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { audit, can, currentEvent, me, requireOpen, type App, type Deps } from '../context.ts';
 import { sha256 } from '../crypto.ts';
 import { toCsv } from '../csv.ts';
+import { PDF_MAX, readable, toPdf, toXlsx } from '../export.ts';
 import { sql, type Row, type Sql, type Tx } from '../db.ts';
 import { conflict, forbidden, notFound } from '../errors.ts';
 import { fullDocument, idParam, maskedDocument, page, text } from '../inputs.ts';
@@ -94,7 +95,7 @@ export function reportRoutes(app: App, d: Deps) {
     };
   }));
 
-  // ───────── Exportaciones CSV (XLSX y PDF: fase 4)
+  // ───────── Exportaciones en CSV, Excel y PDF
   const P = sql`q.first_name AS nombre, q.last_name AS apellido, q.document_type, q.document_enc, q.document_last, q.phone_enc, q.email AS correo`;
   const tickets = (ev: string, w: Sql) => sql`SELECT k.code AS codigo_lote, b.name AS lote, tt.name AS tipo, k.status AS estado FROM tickets k JOIN ticket_batches b ON b.id = k.batch_id JOIN ticket_types tt ON tt.id = k.ticket_type_id WHERE k.event_id = ${ev} AND ${w} ORDER BY b.created_at, k.code`;
   const REPORTS: Record<string, (ev: string) => Sql> = {
@@ -111,21 +112,28 @@ export function reportRoutes(app: App, d: Deps) {
     rangos: (ev) => sql`SELECT rank_key AS rango, xp_total AS xp, lp_code AS level_pass, display_name AS participante FROM participant_profiles WHERE event_id = ${ev} ORDER BY xp_total DESC, lp_code`,
     'elegibles-sorteo': (ev) => sql`SELECT name AS participante, code AS level_pass, xp, reason AS motivo FROM (${eligibleSql(ev)}) z`,
   };
-  app.get('/reports/:name', { config: { access: { perm: 'reports.read' } }, schema: { tags: ['reports'], params: z.object({ name: z.string().regex(/^[a-z-]+\.csv$/) }), querystring: z.object({ personalData: z.enum(['1']).optional(), day: z.iso.date().optional() }) } }, async (r, reply) => {
-    const name = r.params.name.slice(0, -4), make = REPORTS[name], full = !!r.query.personalData;
+  app.get('/reports/:name', { config: { access: { perm: 'reports.read' } }, schema: { tags: ['reports'], params: z.object({ name: z.string().regex(/^[a-z-]+\.(csv|xlsx|pdf)$/) }), querystring: z.object({ personalData: z.enum(['1']).optional(), day: z.iso.date().optional() }) } }, async (r, reply) => {
+    const [name = '', format] = r.params.name.split('.'), make = REPORTS[name], full = !!r.query.personalData;
     if (!make || !Object.hasOwn(REPORTS, name)) throw notFound('Ese reporte no existe');
     if (full && !can(me(r), 'reports.personal_data')) throw forbidden('No puedes exportar cédulas y teléfonos completos');
-    const rows = await d.db.tx('all', async (t) => {
+    const { rows, ev } = await d.db.tx('all', async (t) => {
       const ev = await currentEvent(t), list = (await t.rows(make(ev.id))).filter((x) => !r.query.day || !('dia' in x) || x.dia === r.query.day);
-      await audit(t, d, r, 'report.exported', { entity: 'report', id: name, eventId: ev.id, detail: { rows: list.length, personalData: full, day: r.query.day } });
-      return list;
+      await audit(t, d, r, 'report.exported', { entity: 'report', id: name, eventId: ev.id, detail: { rows: list.length, format, personalData: full, day: r.query.day } });
+      return { rows: list, ev };
     });
-    const out = rows.map((x: Row) => {
+    const out = rows.map(readable).map((x: Row) => {
       if (!x.document_enc) return x;
       const { document_type, document_enc, document_last, phone_enc, correo, ...rest } = x, phone = d.crypto.decrypt(phone_enc);
       return { ...rest, documento: full ? fullDocument(d.crypto, x) : maskedDocument(x), telefono: full ? phone : '•••' + phone.slice(-3), correo: full ? correo : correo?.replace(/^(.).*@/, '$1•••@') };
     });
-    return reply.type('text/csv; charset=utf-8').header('content-disposition', `attachment; filename="${name}.csv"`).header('cache-control', 'no-store').send(toCsv(out));
+    reply.header('content-disposition', `attachment; filename="${name}.${format}"`);
+    const label = name[0]!.toUpperCase() + name.slice(1).replaceAll('-', ' ');
+    if (format === 'xlsx') return reply.type('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet').send(await toXlsx(out, label, ev.timezone));
+    if (format === 'pdf') {
+      if (out.length > PDF_MAX) throw conflict('too_many_rows', `Son ${out.length} filas: descárgalo en Excel o CSV`);
+      return reply.type('application/pdf').send(await toPdf(out, { title: label, event: ev.name, by: me(r).name, at: d.now(), tz: ev.timezone }));
+    }
+    return reply.type('text/csv; charset=utf-8').send(toCsv(out));
   });
 
   app.get('/audit', { config: { access: { perm: 'audit.read' } }, schema: { tags: ['audit'], querystring: page.extend({ action: text(60).optional(), userId: z.uuid().optional(), entityId: text(80).optional(), suspicious: z.enum(['1']).optional() }) } }, async (r) => d.db.tx('none', (t) => {

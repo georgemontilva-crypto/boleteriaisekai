@@ -13,6 +13,7 @@ Ningún sistema es imposible de vulnerar. Este documento dice qué protege la pl
 - **Sesiones** en cookies que el código de la página no puede leer, con sello contra peticiones de otros sitios.
 - **Códigos QR** al azar de 256 bits. Quien copie la base sin las claves no puede fabricar entradas.
 - **Comprobantes** reconstruidos como imagen nueva y cifrados. Nunca tienen una dirección pública.
+- **Página cerrada a código ajeno.** El navegador solo ejecuta archivos de este dominio y nadie puede incrustar la aplicación en otra web.
 - **Usuario limitado de base de datos.** La aplicación no puede cambiar la estructura ni sus propios permisos.
 
 ## Lo que debes cuidar
@@ -26,6 +27,7 @@ Ningún sistema es imposible de vulnerar. Este documento dice qué protege la pl
 
 - Una captura de pantalla del QR sirve para entrar: pasa el primero que llega. Por eso la puerta muestra nombre y cédula, y hay que compararlos.
 - Quien conozca el correo de un miembro del equipo puede bloquear su cuenta temporalmente fallando a propósito.
+- El pase guardado en el teléfono del asistente lo puede ver quien use ese teléfono desbloqueado.
 - Los límites por dirección IP se cuentan en cada copia del servidor. Los bloqueos por cuenta y por códigos desconocidos sí son globales.
 - Quien administra el servidor y tiene las claves puede descifrar los datos.
 - Falta la revisión externa de seguridad (Fase 5).

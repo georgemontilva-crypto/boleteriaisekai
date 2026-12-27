@@ -15,7 +15,10 @@ export function adminRoutes(app: App, d: Deps) {
   app.get('/users', { config: { access: { perm: 'users.manage' } }, schema: tag('users') }, async () => d.db.tx('none', (t) => t.rows(sql`
     SELECT u.id, u.name, u.email, u.status, u.totp_enabled AS "totpEnabled",
       ARRAY(SELECT role_key FROM user_roles WHERE user_id = u.id) AS roles,
-      ARRAY(SELECT s.name FROM shop_members m JOIN shops s ON s.id = m.shop_id WHERE m.user_id = u.id) AS shops,
+      ARRAY(SELECT s.name FROM shop_members m JOIN shops s ON s.id = m.shop_id WHERE m.user_id = u.id ORDER BY s.name) AS shops,
+      ARRAY(SELECT m.shop_id FROM shop_members m WHERE m.user_id = u.id) AS "shopIds",
+      coalesce((SELECT json_agg(json_build_object('day', v.day, 'gate', a.gate) ORDER BY v.day) FROM staff_assignments a JOIN event_days v ON v.id = a.event_day_id WHERE a.user_id = u.id AND v.event_id = (SELECT id FROM events WHERE status = 'active')), '[]') AS days,
+      coalesce((SELECT json_agg(json_build_object('key', permission_key, 'allowed', allowed)) FROM user_permissions WHERE user_id = u.id AND (event_id IS NULL OR event_id = (SELECT id FROM events WHERE status = 'active'))), '[]') AS overrides,
       (SELECT max(last_seen_at) FROM sessions WHERE user_id = u.id) AS "lastSeenAt"
     FROM users u ORDER BY u.name`)));
 

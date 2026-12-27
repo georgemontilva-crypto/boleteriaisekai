@@ -1,0 +1,7 @@
+import type { ReactNode } from 'react';
+import type { Tone } from '../ui.tsx';
+export const Page = ({ title, sub, actions, children }: { title: string; sub?: ReactNode; actions?: ReactNode; children: ReactNode }) => <><header className="row wrap" style={{ gap: '12px 20px' }}><div className="stack g4" style={{ flex: '1 1 320px' }}><h1>{title}</h1>{sub && <p className="dim mid">{sub}</p>}</div>{actions && <div className="row wrap g8">{actions}</div>}</header>{children}</>;
+export const Panel = ({ title, extra, children }: { title: ReactNode; extra?: ReactNode; children: ReactNode }) => <section className="panel"><div className="row wrap between g8"><h2>{title}</h2>{extra}</div>{children}</section>;
+export const Bar = ({ label, value, max, text, tone }: { label: string; value: number; max: number; text?: string; tone?: string }) => <div className="bar"><span>{label}</span><i aria-hidden="true"><i style={{ width: `${max ? Math.min(100, Math.round(value / max * 100)) : 0}%`, ['--tone' as any]: tone }} /></i><strong className="right" style={{ fontVariantNumeric: 'tabular-nums' }}>{text ?? value}</strong></div>;
+export const WINDOW: Record<string, [string, Tone]> = { active: ['Activo', 'ok'], scheduled: ['Programado', 'next'], finished: ['Finalizado', 'done'], suspended: ['Suspendido', 'warn'], unscheduled: ['Sin fechas', 'done'] };
+export const MODULE: Record<string, string> = { sales: 'Venta de boletos', check_in: 'Check-in', level_pass: 'Level Pass', raffle: 'Sorteo final' };

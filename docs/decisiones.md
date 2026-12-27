@@ -26,3 +26,16 @@
 - El ingreso lo decide una restricción única por entrada y día: entre dos teléfonos, solo uno puede registrarlo.
 - Vender y otorgar XP llevan un identificador de petición. Un doble toque o un reintento devuelve el mismo resultado.
 - Las fechas de apertura y cierre se comparan con la hora del servidor en cada operación. No dependen de una tarea programada.
+
+## Aplicación web
+
+- **La misma dirección sirve la aplicación y la API.** Así la sesión viaja en una sola cookie y no hace falta abrir permisos entre dominios.
+- **En el acceso se elige «Tengo un boleto» o «Soy del equipo».** El diseño pedía solo el correo y decidía después. Eso habría permitido averiguar qué correos tienen cuenta.
+- **Quien no dio correo entra con el QR de su boleto.** Quien tiene el QR ya puede entrar al evento, así que no gana nada nuevo. Emitir un QR nuevo cierra esa sesión.
+- **El vendedor puede descargar el PDF durante dos horas.** Después, el boleto solo lo tiene el comprador.
+- **La venta a medias se guarda en la pestaña.** Muchos teléfonos cierran el navegador al abrir la cámara. Se borra al terminar o al cerrar sesión.
+- **Un corte de señal no duplica nada.** Venta, ingreso y XP repiten la misma petición con el mismo identificador.
+- **El último pase del asistente queda en su teléfono**, para abrir el QR sin señal. Se borra al salir.
+- **El QR recién leído se ignora hasta que sale de la cámara.** Sin esto, al confirmar un ingreso aparecía de inmediato «ya utilizada».
+- **El arte en PDF se convierte en imagen en el navegador.** El servidor solo recibe imágenes y las vuelve a generar.
+- **«Hoy» y todas las horas son las de Venezuela según el servidor**, aunque el teléfono tenga otra zona o la fecha mal puesta.

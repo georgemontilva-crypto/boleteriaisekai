@@ -6,6 +6,7 @@ import { base32, newToken, verifyTotp } from '../crypto.ts';
 import { sql, type Row, type Tx } from '../db.ts';
 import { AppError, bad, conflict, forbidden, tooMany, unauthorized } from '../errors.ts';
 import { documentHash, email, person, text } from '../inputs.ts';
+import { QR } from '../entries.ts';
 import { cookieName, perSession, startSession } from '../session.ts';
 import { notify } from '../notify.ts';
 
@@ -65,10 +66,13 @@ export function authRoutes(app: App, d: Deps) {
     return { ok: true };
   });
 
+  /** Lo primero que pide la aplicación: quién soy. Sin sesión responde null, no un error. */
+  app.get('/auth/session', { config: { access: 'public' }, schema: { tags: ['auth'] } }, async (r) => ({ kind: r.staffer ? 'user' : r.participant ? 'participant' : null, csrf: r.csrf }));
   app.get('/auth/me', { config: { access: 'user' }, schema: { tags: ['auth'] } }, async (r) => {
     const u = me(r);
     const shops = await d.db.tx('none', (t) => t.rows(sql`SELECT id, name, category, can_sell AS "canSell", can_grant_xp AS "canGrantXp" FROM shops WHERE id = ANY(${u.shops}) ORDER BY name`));
-    return { id: u.id, name: u.name, email: u.email, roles: u.roles, permissions: [...u.perms].sort(), shops, totpEnabled: u.totpEnabled, mustEnrollTotp: u.mustEnroll, csrf: r.csrf };
+    const days = await d.db.tx('none', (t) => t.rows(sql`SELECT v.day, a.gate FROM staff_assignments a JOIN event_days v ON v.id = a.event_day_id JOIN events e ON e.id = v.event_id AND e.status = 'active' WHERE a.user_id = ${u.id} ORDER BY v.day`));
+    return { days, id: u.id, name: u.name, email: u.email, roles: u.roles, permissions: [...u.perms].sort(), shops, totpEnabled: u.totpEnabled, mustEnrollTotp: u.mustEnroll, csrf: r.csrf };
   });
 
   app.post('/auth/step-up', { config: { access: 'user', ...perSession(20, 15) }, schema: { tags: ['auth'], body: z.object({ totp: code }) } }, async (r) => {
@@ -158,8 +162,10 @@ export function authRoutes(app: App, d: Deps) {
     return { csrf };
   });
   app.post('/auth/participant/link', { config: { access: 'public', ...limit(5000) }, schema: { tags: ['auth'], body: z.object({ token: text(100) }) } }, async (r, reply) => {
+    // Sirve el enlace del correo o el propio QR del boleto: quien no dio correo entra con el QR que ya tiene
+    const k = r.body.token, own = k.startsWith(QR) ? sql`token_hash = ${d.crypto.hash('entry', k.slice(QR.length))}` : sql`portal_hash = ${d.crypto.hash('portal', k)}`;
     const csrf = await d.db.tx('none', async (t) => {
-      const e = await t.one(sql`SELECT id, profile_id FROM ticket_entitlements WHERE portal_hash = ${d.crypto.hash('portal', r.body.token)} AND status <> 'revoked'`);
+      const e = await t.one(sql`SELECT id, profile_id FROM ticket_entitlements WHERE ${own} AND status <> 'revoked'`);
       return e && startSession(t, d, r, reply, { profileId: e.profile_id, entitlementId: e.id });
     });
     if (!csrf) throw unauthorized('El enlace no es válido. Pide uno nuevo en el punto de venta.');

@@ -9,7 +9,7 @@ import { perSession } from '../session.ts';
 const tag = { tags: ['check-in'] };
 type Result = 'valid' | 'already_used' | 'blocked' | 'revoked' | 'wrong_day' | 'unknown';
 const COLOR: Record<Result, string> = { valid: 'green', already_used: 'red', blocked: 'orange', revoked: 'orange', wrong_day: 'orange', unknown: 'gray' };
-const body = z.object({ code: text(120), day: day.optional() });
+const body = z.object({ code: text(120), day: day.optional() }), confirmBody = body.extend({ requestId: z.uuid().optional() });
 
 export function checkinRoutes(app: App, d: Deps) {
   /** Comprueba ventana, día (hora del servidor) y que el staff esté asignado hoy. */
@@ -33,7 +33,7 @@ export function checkinRoutes(app: App, d: Deps) {
     if (!e) return { result: 'unknown' as Result, first: undefined };
     if (e.status !== 'active') return { result: e.status as Result, first: undefined };
     if (!(await t.one(sql`SELECT 1 FROM entitlement_days WHERE entitlement_id = ${e.id} AND event_day_id = ${dayId}`))) return { result: 'wrong_day' as Result, first: undefined };
-    const first = await t.one(sql`SELECT created_at, gate FROM check_ins WHERE entitlement_id = ${e.id} AND event_day_id = ${dayId}`);
+    const first = await t.one(sql`SELECT created_at, gate, request_id, staff_id FROM check_ins WHERE entitlement_id = ${e.id} AND event_day_id = ${dayId}`);
     return { result: (first ? 'already_used' : 'valid') as Result, first };
   };
   const view = async (t: Tx, result: Result, e: Row | undefined, code: string, first?: Row) => ({
@@ -66,16 +66,18 @@ export function checkinRoutes(app: App, d: Deps) {
     return out;
   });
 
-  app.post('/check-in/confirm', { config: { access: { perm: 'checkin.scan' }, ...perSession(1200) }, schema: { ...tag, body } }, async (r) => {
+  app.post('/check-in/confirm', { config: { access: { perm: 'checkin.scan' }, ...perSession(1200) }, schema: { ...tag, body: confirmBody } }, async (r) => {
     const out = await d.db.tx('none', async (t) => {
       const g = await gate(t, r, r.body.day);
       if (!(await notGuessing(t, r))) return null;
       // Se bloquea la entrada: una revocación simultánea espera o gana, nunca se cruza
       const e = await find(t, g.ev.id, r.body.code, true), x = await evaluate(t, e, g.dayId);
       let { result, first } = x;
+      // Se cortó la señal y el teléfono repite SU misma petición: ya entró, no es un segundo intento
+      if (first?.request_id && first.request_id === r.body.requestId && first.staff_id === me(r).id) return { admitted: true, repeated: true, day: g.day, at: first.created_at, ...(await view(t, 'valid', e, r.body.code)), canConfirm: false };
       if (result === 'valid') {
         // Lo decide la restricción única (entrada, día): entre dos teléfonos, solo uno inserta
-        const ok = await t.run(sql`INSERT INTO check_ins (entitlement_id, event_day_id, staff_id, session_id, gate, created_at) VALUES (${e!.id}, ${g.dayId}, ${me(r).id}, ${me(r).sessionId}, ${g.gate}, ${d.now()}) ON CONFLICT (entitlement_id, event_day_id) DO NOTHING`);
+        const ok = await t.run(sql`INSERT INTO check_ins (entitlement_id, event_day_id, staff_id, session_id, gate, created_at, request_id) VALUES (${e!.id}, ${g.dayId}, ${me(r).id}, ${me(r).sessionId}, ${g.gate}, ${d.now()}, ${r.body.requestId ?? null}) ON CONFLICT (entitlement_id, event_day_id) DO NOTHING`);
         if (!ok) { result = 'already_used'; first = await t.one(sql`SELECT created_at, gate FROM check_ins WHERE entitlement_id = ${e!.id} AND event_day_id = ${g.dayId}`); }
         else {
           await log(t, r, g.ev.id, e, 'confirm', 'admitted');

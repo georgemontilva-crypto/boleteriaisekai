@@ -6,3 +6,4 @@ dist
 storage
 *.log
 coverage
+web-dist

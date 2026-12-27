@@ -5,6 +5,7 @@ import { LP, lpOf, qrOf } from '../entries.ts';
 import { bad, conflict, forbidden, notFound } from '../errors.ts';
 import { id, idParam, instant, reason, text } from '../inputs.ts';
 import { perSession } from '../session.ts';
+import { daysText, designFor, publicDesign, ticketPdf } from '../ticket.ts';
 
 const tag = { tags: ['level-pass'] };
 const lpCode = z.object({ code: text(120), shopId: id.optional() });
@@ -160,22 +161,34 @@ export function levelPassRoutes(app: App, d: Deps) {
   }));
 
   // ───────── Participante
-  app.get('/participant/me', { config: { access: 'participant' }, schema: { tags: ['participant'] } }, async (r) => d.db.tx('all', async (t) => {
+  app.get('/participant/me', { config: { access: 'participant', ...perSession(120) }, schema: { tags: ['participant'] } }, async (r) => d.db.tx('all', async (t) => {
     const s = r.participant!, p = (await t.one(sql`SELECT * FROM participant_profiles WHERE id = ${s.profileId}`))!, ev = (await t.one(sql`SELECT * FROM events WHERE id = ${p.event_id}`))!, now = d.now(), list = await ranks(t, ev.id);
     // Solo los boletos que esta sesión demostró tener: cualquiera puede comprar con la cédula de otro
     const mine = s.entitlementId ? sql`e.id = ${s.entitlementId}` : sql`q.email = ${s.email}`;
-    const entries = await t.rows(sql`SELECT e.*, tt.name AS type, tt.raffle_eligible, q.first_name || ' ' || q.last_name AS name, (SELECT json_agg(json_build_object('day', v.day, 'checkedInAt', c.created_at) ORDER BY v.day) FROM entitlement_days x JOIN event_days v ON v.id = x.event_day_id
+    const entries = await t.rows(sql`SELECT e.*, tt.name AS type, tt.raffle_eligible, s.ticket_type_id AS sale_type, q.first_name || ' ' || q.last_name AS name, (SELECT json_agg(json_build_object('day', v.day, 'checkedInAt', c.created_at) ORDER BY v.day) FROM entitlement_days x JOIN event_days v ON v.id = x.event_day_id
         LEFT JOIN check_ins c ON c.entitlement_id = x.entitlement_id AND c.event_day_id = x.event_day_id WHERE x.entitlement_id = e.id) AS days
-      FROM ticket_entitlements e JOIN ticket_types tt ON tt.id = e.ticket_type_id JOIN people q ON q.id = e.person_id WHERE e.profile_id = ${p.id} AND e.status <> 'revoked' AND ${mine} ORDER BY e.created_at`);
+      FROM ticket_entitlements e JOIN ticket_types tt ON tt.id = e.ticket_type_id JOIN people q ON q.id = e.person_id JOIN sales s ON s.id = e.sale_id WHERE e.profile_id = ${p.id} AND e.status <> 'revoked' AND ${mine} ORDER BY e.created_at`);
+    const designs: ReturnType<typeof publicDesign>[] = []; for (const e of entries) designs.push(publicDesign(await designFor(t, e.sale_type, e.ticket_type_id)));
     const missions = await t.rows(sql`SELECT ${missionView}, ${shopNames}, ${executions(p.id)} AS done FROM missions m WHERE m.event_id = ${ev.id} AND m.status = 'active' AND (m.closes_at IS NULL OR m.closes_at > ${now}) ORDER BY m.opens_at NULLS FIRST, m.name`);
     const w = await t.one(sql`SELECT * FROM scheduled_activations WHERE event_id = ${ev.id} AND module = 'level_pass'`), top = list.at(-1)!;
     return {
       event: { name: ev.name, startsOn: ev.starts_on, endsOn: ev.ends_on, levelPass: windowState(w, now) },
       name: p.display_name, code: p.lp_code, levelPassQr: lpOf(d, p), ...progress(list, p.xp_total), ranks: list,
-      entries: entries.map((e) => ({ code: e.code, name: e.name, type: e.type, status: e.status, days: e.days, ...(e.status === 'active' ? { qr: qrOf(d, e) } : {}) })),
+      entries: entries.map((e, i) => ({ id: e.id, design: designs[i], date: daysText(e.days.map((x: Row) => x.day)), code: e.code, name: e.name, type: e.type, status: e.status, days: e.days, ...(e.status === 'active' ? { qr: qrOf(d, e) } : {}) })),
       missions: missions.map((m) => ({ ...m, completed: m.done >= m.maxPerPerson })),
       history: await t.rows(sql`SELECT x.xp, x.kind, x.created_at AS at, m.name AS mission, s.name AS shop FROM experience_transactions x LEFT JOIN mission_completions c ON c.id = x.completion_id LEFT JOIN missions m ON m.id = c.mission_id LEFT JOIN shops s ON s.id = x.shop_id WHERE x.profile_id = ${p.id} ORDER BY x.created_at DESC`),
       raffle: { eligible: p.rank_key === top.key || entries.some((e) => e.raffle_eligible && e.status === 'active'), missingXp: Math.max(0, top.minXp - p.xp_total) },
     };
   }));
+  app.get('/participant/entries/:id/ticket.pdf', { config: { access: 'participant', ...perSession(60) }, schema: { tags: ['participant'], params: idParam } }, async (r, reply) => {
+    const s = r.participant!, mine = s.entitlementId ? sql`e.id = ${s.entitlementId}` : sql`q.email = ${s.email}`;
+    const x = await d.db.tx('all', async (t) => {
+      const e = await t.one(sql`SELECT e.*, tt.name AS type, s.ticket_type_id AS sale_type, v.name AS event, q.first_name || ' ' || q.last_name AS name, ARRAY(SELECT y.day::text FROM entitlement_days x JOIN event_days y ON y.id = x.event_day_id WHERE x.entitlement_id = e.id ORDER BY y.day) AS days
+        FROM ticket_entitlements e JOIN ticket_types tt ON tt.id = e.ticket_type_id JOIN sales s ON s.id = e.sale_id JOIN events v ON v.id = e.event_id JOIN people q ON q.id = e.person_id WHERE e.id = ${r.params.id} AND e.profile_id = ${s.profileId} AND e.status = 'active' AND ${mine}`);
+      return e && { e, design: await designFor(t, e.sale_type, e.ticket_type_id) };
+    });
+    if (!x) throw notFound('Ese boleto no está disponible');
+    const qr = qrOf(d, x.e);
+    return reply.type('application/pdf').header('content-disposition', `attachment; filename="boleto-${x.e.code}.pdf"`).send(await ticketPdf(d, x.e.event, [{ name: x.e.name, type: x.e.type, code: x.e.code, date: daysText(x.e.days), qr, url: `${d.cfg.APP_ORIGIN}/mi-boleto#${qr}`, design: x.design }]));
+  });
 }

@@ -188,7 +188,7 @@ describe('Sorteo', () => {
 describe('Reportes y caso 21: auditoría', () => {
   it('exporta sin cédulas completas salvo permiso y deja constancia', async () => {
     const a = (await w.root.get('/reports/asistentes.csv')).raw.body, b = (await w.root.get('/reports/asistentes.csv?personalData=1')).raw.body;
-    expect(a).toContain('V-•••••'); expect(a).not.toMatch(/V-\d{8}/); expect(b).toMatch(/V-\d{8}/);
+    expect(a).toContain('V-•••••'); expect(a).toContain('Vigente'); expect(a).not.toMatch(/V-\d{8}/); expect(b).toMatch(/V-\d{8}/);
     expect((await w.root.get('/audit?action=report.exported')).body.map((x: any) => x.detail.personalData)).toEqual([true, false]);
   });
   it('todos los reportes se generan y las fórmulas quedan neutralizadas', async () => {

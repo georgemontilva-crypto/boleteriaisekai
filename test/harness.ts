@@ -20,14 +20,14 @@ export const PASSWORD = 'una clave larga de prueba';
 
 export type World = Awaited<ReturnType<typeof world>>;
 /** Base de datos nueva y real por archivo de pruebas, con el usuario limitado que usará producción. */
-export async function world(opts: { rateLimit?: boolean } = {}) {
+export async function world(opts: { rateLimit?: boolean; origin?: string } = {}) {
   const name = 'iw_test_' + randomBytes(5).toString('hex'), admin = new pg.Client({ connectionString: OWNER });
   await admin.connect();
   await admin.query(`CREATE DATABASE ${name}`);
   const at = (u: string, user?: [string, string]) => { const x = new URL(u); x.pathname = '/' + name; if (user) [x.username, x.password] = user; return x.href; };
   const ownerUrl = at(OWNER), appUrl = at(OWNER, ['isekai_app_test', 'solo-pruebas']);
   await migrate(ownerUrl, appUrl);
-  const cfg = loadConfig({ NODE_ENV: 'test', DATABASE_URL: appUrl, APP_ORIGIN: ORIGIN, ENC_KEYS: '1:' + randomBytes(32).toString('base64'), HASH_KEY: randomBytes(32).toString('base64'), STORAGE_DIR: join(tmpdir(), name) });
+  const cfg = loadConfig({ NODE_ENV: 'test', DATABASE_URL: appUrl, APP_ORIGIN: opts.origin ?? ORIGIN, ENC_KEYS: '1:' + randomBytes(32).toString('base64'), HASH_KEY: randomBytes(32).toString('base64'), STORAGE_DIR: join(tmpdir(), name) });
   const crypto = makeCrypto(cfg), clock = { now: new Date('2027-05-10T15:00:00Z') };
   const d: Deps = { cfg, crypto, db: makeDb(appUrl, 20), storage: makeStorage(cfg, crypto), now: () => new Date(clock.now) };
   const app = await buildApp(d, { rateLimit: opts.rateLimit ?? false });
@@ -37,7 +37,7 @@ export async function world(opts: { rateLimit?: boolean } = {}) {
   class Client {
     cookie = ''; csrf = ''; secret?: Buffer;
     async req(method: string, url: string, body?: unknown, headers: Record<string, string> = {}) {
-      const r = await app.inject({ method: method as 'GET', url: '/api/v1' + url, headers: { origin: ORIGIN, ...(this.cookie ? { cookie: this.cookie, 'x-csrf-token': this.csrf } : {}), ...headers }, ...(body === undefined ? {} : { payload: body as object }) });
+      const r = await app.inject({ method: method as 'GET', url: '/api/v1' + url, headers: { origin: opts.origin ?? ORIGIN, ...(this.cookie ? { cookie: this.cookie, 'x-csrf-token': this.csrf } : {}), ...headers }, ...(body === undefined ? {} : { payload: body as object }) });
       const set = r.cookies[0];
       if (set?.value) this.cookie = `${set.name}=${set.value}`;
       const json = String(r.headers['content-type']).includes('json') ? r.json() : undefined;
@@ -66,7 +66,7 @@ export async function world(opts: { rateLimit?: boolean } = {}) {
     async upload(img: Buffer, type = 'image/jpeg') {
       const b = 'x' + randomBytes(8).toString('hex');
       const payload = Buffer.concat([Buffer.from(`--${b}\r\nContent-Disposition: form-data; name="file"; filename="c.jpg"\r\nContent-Type: ${type}\r\n\r\n`), img, Buffer.from(`\r\n--${b}--\r\n`)]);
-      const r = await app.inject({ method: 'POST', url: '/api/v1/receipts', headers: { origin: ORIGIN, cookie: this.cookie, 'x-csrf-token': this.csrf, 'content-type': 'multipart/form-data; boundary=' + b }, payload });
+      const r = await app.inject({ method: 'POST', url: '/api/v1/receipts', headers: { origin: opts.origin ?? ORIGIN, cookie: this.cookie, 'x-csrf-token': this.csrf, 'content-type': 'multipart/form-data; boundary=' + b }, payload });
       return { status: r.statusCode, body: r.json() };
     }
   }

@@ -10,6 +10,7 @@ import { AppError, bad, conflict, forbidden, notFound } from '../errors.ts';
 import { day, fullDocument, id, idParam, insertPerson, maskedDocument, page, person, reason, text } from '../inputs.ts';
 import { perSession } from '../session.ts';
 import { notify } from '../notify.ts';
+import { daysText, designFor, publicDesign, ticketPdf } from '../ticket.ts';
 
 const tag = { tags: ['sales'] };
 const cents = (n: number) => Math.round(n * 100) / 100;
@@ -114,6 +115,17 @@ export async function salesRoutes(app: App, d: Deps) {
     const x = await d.db.tx(scopeOf(me(r)), (t) => t.one(sql`SELECT c.storage_key FROM payments p JOIN payment_receipts c ON c.id = p.receipt_id WHERE p.sale_id = ${r.params.id}`));
     if (!x) throw notFound('Esta venta no tiene comprobante');
     return reply.type('image/jpeg').header('cache-control', 'private, no-store').send(await d.storage.get(x.storage_key));
+  });
+  /** Boletos en PDF para entregarlos en el momento: solo quien vendió y durante las dos horas siguientes. */
+  app.get('/sales/:id/ticket.pdf', { config: { access: { perm: 'sales.create' }, ...perSession(120) }, schema: { ...tag, params: idParam } }, async (r, reply) => {
+    const x = await d.db.tx(scopeOf(me(r)), async (t) => {
+      const s = await t.one(sql`SELECT id FROM sales WHERE id = ${r.params.id} AND seller_id = ${me(r).id} AND status = 'confirmed' AND created_at > ${new Date(d.now().getTime() - 2 * 3_600_000)}`);
+      return s && { sale: await saleDetail(t, d, s.id, { qr: true, personal: false }), event: (await currentEvent(t)).name as string, designs: await designsOf(t, s.id) };
+    });
+    const live = x?.sale.entries.map((e, i) => ({ e, design: x.designs[i]! })).filter((y) => y.e.qr) ?? [];
+    if (!x || !live.length) throw notFound('Ese boleto ya no se puede descargar aquí. El comprador lo tiene en su correo.');
+    return reply.type('application/pdf').header('content-disposition', `attachment; filename="boleto-${x.sale.opCode}.pdf"`)
+      .send(await ticketPdf(d, x.event, live.map(({ e, design }) => ({ name: e.attendee.name, type: e.type, code: e.code, date: daysText(e.days), qr: e.qr!, url: `${d.cfg.APP_ORIGIN}/mi-boleto#${e.qr}`, design }))));
   });
   /** Resumen de la tienda para su panel */
   app.get('/sales/summary', { config: { access: { perm: 'sales.read' } }, schema: { ...tag, querystring: z.object({ shopId: id.optional() }) } }, async (r) => d.db.tx(scopeOf(me(r)), async (t) => {
@@ -291,6 +303,12 @@ async function sell(t: Tx, d: Deps, r: any, b: SaleBody, key: string, fingerprin
   return sale.id as string;
 }
 
+async function designsOf(t: Tx, saleId: string) {
+  const out = [];
+  for (const e of await t.rows(sql`SELECT e.ticket_type_id, s.ticket_type_id AS sale_type FROM ticket_entitlements e JOIN sales s ON s.id = e.sale_id WHERE e.sale_id = ${saleId} ORDER BY e.seq`)) out.push(await designFor(t, e.sale_type, e.ticket_type_id));
+  return out;
+}
+
 async function saleDetail(t: Tx, d: Deps, saleId: string, o: { qr: boolean; personal: boolean }) {
   const s = await t.one(sql`SELECT s.*, tt.name AS type, sh.name AS shop, us.name AS seller, p.method_label, p.amount_usd, p.amount_bs, p.bs_per_usd, p.reference, p.status AS payment_status, p.warnings, p.receipt_id, c.created_at AS receipt_at
     FROM sales s JOIN payments p ON p.sale_id = s.id JOIN ticket_types tt ON tt.id = s.ticket_type_id JOIN shops sh ON sh.id = s.shop_id JOIN users us ON us.id = s.seller_id LEFT JOIN payment_receipts c ON c.id = p.receipt_id WHERE s.id = ${saleId}`);
@@ -300,10 +318,11 @@ async function saleDetail(t: Tx, d: Deps, saleId: string, o: { qr: boolean; pers
       ARRAY(SELECT v.day::text FROM entitlement_days x JOIN event_days v ON v.id = x.event_day_id WHERE x.entitlement_id = e.id ORDER BY v.day) AS days,
       coalesce((SELECT json_agg(json_build_object('day', v.day, 'at', c.created_at, 'gate', c.gate) ORDER BY v.day) FROM check_ins c JOIN event_days v ON v.id = c.event_day_id WHERE c.entitlement_id = e.id), '[]') AS "checkIns"
     FROM ticket_entitlements e JOIN people p ON p.id = e.person_id JOIN ticket_types tt ON tt.id = e.ticket_type_id WHERE e.sale_id = ${saleId} ORDER BY e.seq`);
+  const designs = o.qr ? (await designsOf(t, saleId)).map(publicDesign) : [];
   return {
     id: s.id, opCode: s.op_code, status: s.status, voidReason: s.void_reason, type: s.type, priceUsd: s.price_usd, shop: s.shop, seller: s.seller, createdAt: s.created_at,
     buyer: show((await t.one(sql`SELECT * FROM people WHERE id = ${s.buyer_id}`))!),
     payment: { method: s.method_label, amountUsd: s.amount_usd, amountBs: s.amount_bs, bsPerUsd: s.bs_per_usd, reference: s.reference, status: s.payment_status, warnings: s.warnings, hasReceipt: !!s.receipt_id, receiptAt: s.receipt_at },
-    entries: entries.map((e) => ({ id: e.id, code: e.code, type: e.type, days: e.days, status: e.status, statusReason: e.status_reason, attendee: show(e), checkIns: e.checkIns, ...(o.qr && e.status === 'active' ? { qr: qrOf(d, e) } : {}) })),
+    entries: entries.map((e, i) => ({ design: designs[i], date: daysText(e.days), id: e.id, code: e.code, type: e.type, days: e.days, status: e.status, statusReason: e.status_reason, attendee: show(e), checkIns: e.checkIns, qr: o.qr && e.status === 'active' ? qrOf(d, e) : undefined })),
   };
 }
