@@ -45,7 +45,7 @@ Esto **no** demuestra las 5.000 personas simultáneas. Esa prueba se hace en la 
 
 La imagen de producción sí está comprobada: GitHub la construye, la arranca con PostgreSQL 18 y verifica que migra, espera a la base y responde.
 
-- Conexión con los stands de `isekai-store`: probada con las dos aplicaciones corriendo en local. Falta en producción.
+- Conexión con los stands de `isekai-store`: funciona en producción desde el 27 de diciembre de 2026. Falta aprobar la primera tienda real.
 
 ## No construido todavía
 
