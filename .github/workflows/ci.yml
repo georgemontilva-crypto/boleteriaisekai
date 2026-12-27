@@ -52,11 +52,11 @@ jobs:
           # La web se enciende primero, sin base preparada: debe esperar y no responder todavía
           run -d --name web boleteria
           sleep 5; if curl -sf http://127.0.0.1:3000/api/v1/health; then echo 'Respondió sin base'; exit 1; fi
-          for i in 1 2; do run --rm -e MIGRATION_DATABASE_URL=postgresql://postgres:pruebas@127.0.0.1:5432/postgres -e ADMIN_EMAIL=a@prueba.test -e ADMIN_NAME=Prueba boleteria npm run release > /tmp/release; grep -q '/invitacion#' /tmp/release; done
+          for i in 1 2; do run --rm -e MIGRATION_DATABASE_URL=postgresql://postgres:pruebas@127.0.0.1:5432/postgres -e ADMIN_EMAIL=a@prueba.test -e ADMIN_NAME=Prueba boleteria npm run release > /tmp/release; grep -q '/invitacion#' /tmp/release; echo "Preparación $i: correcta"; done
           run -d --name correos boleteria node dist/worker.js
           for i in $(seq 20); do curl -sf http://127.0.0.1:3000/api/v1/ready && break; sleep 2; done
-          curl -sf http://127.0.0.1:3000/api/v1/events/current | grep -q 'Isekai World Fest 2027'
-          curl -sf http://127.0.0.1:3000/vender | grep -q '<div id="root">'
+          curl -sf -o /tmp/evento http://127.0.0.1:3000/api/v1/events/current; grep -q 'Isekai World Fest 2027' /tmp/evento
+          curl -sf -o /tmp/pagina http://127.0.0.1:3000/vender; grep -q '<div id="root">' /tmp/pagina
           test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3000/api/v1/sales)" = 401
           test "$(docker exec web id -u)" != 0
           test "$(docker inspect -f '{{.State.Running}}' correos)" = true

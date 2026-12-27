@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { ApiError, download, get, OFFLINE, say } from './api.ts';
 import { count, dateTime, dayName, setTimezone, time } from './format.ts';
+import { keep } from './offline.ts';
 import { Loading, Logo, Modal, Problem, Qr, Ticket, toast, useAction, useMe, type Design } from './ui.tsx';
 
 interface Entry { id: string; code: string; name: string; type: string; status: string; date: string; qr?: string; design: Design; days: { day: string; checkedInAt: string | null }[] }
@@ -12,7 +13,7 @@ export function PassScreen() {
   const me = useMe(), [tab, setTab] = useState<'pase' | 'misiones' | 'boleto'>(() => (sessionStorage.getItem('iw-tab') as any) ?? 'boleto'), [big, setBig] = useState(false);
   // El último pase queda en este teléfono: en la fila del evento la señal puede fallar y el QR debe abrir igual
   const [s, set] = useState<{ p: Pass; at: number; stale?: boolean } | null>(() => { try { return { ...JSON.parse(localStorage.getItem(KEEP) ?? ''), stale: true }; } catch { return null; } }), [error, setError] = useState('');
-  const load = () => get<Pass>('/participant/me').then((p) => { const x = { p, at: Date.now() }; set(x); setError(''); try { localStorage.setItem(KEEP, JSON.stringify(x)); } catch { /* sin espacio */ } }, (e) => { setError(say(e)); if (!(e instanceof ApiError && e.code === OFFLINE)) set(null); else set((o) => o && { ...o, stale: true }); });
+  const load = () => get<Pass>('/participant/me').then((p) => { const x = { p, at: Date.now() }; set(x); setError(''); keep(p.entries.map((e) => e.design.artUrl)).catch(() => {}); try { localStorage.setItem(KEEP, JSON.stringify(x)); } catch { /* sin espacio */ } }, (e) => { setError(say(e)); if (!(e instanceof ApiError && e.code === OFFLINE)) set(null); else set((o) => o && { ...o, stale: true }); });
   useEffect(() => { setTimezone('America/Caracas'); load(); const f = () => { if (!document.hidden) load(); }, i = setInterval(f, 40_000 + Math.random() * 20_000); document.addEventListener('visibilitychange', f); return () => { clearInterval(i); document.removeEventListener('visibilitychange', f); }; }, []);
   if (!s) return <Loading error={error} retry={load} />;
   const { p } = s, tabs = [['boleto', 'Mi boleto'], ['pase', 'Level Pass'], ['misiones', 'Misiones']] as const;

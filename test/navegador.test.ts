@@ -111,10 +111,11 @@ describe.skipIf(!ready)('Recorridos en el navegador', () => {
     const { p, c } = await open(), mail = (await w.db.tx('all', (x) => x.rows(w.sql`SELECT payload_enc FROM notifications WHERE kind = 'ticket' ORDER BY id LIMIT 1`))).map((r) => JSON.parse(w.d.crypto.decrypt(r.payload_enc)))[0];
     await p.goto(mail.entries[0].url); await p.waitForURL('**/pase'); await p.getByRole('img', { name: 'Código QR de Luis Fernández' }).waitFor(); await shot(p, '30-mi-boleto', true); await fits(p);
     await p.getByRole('tab', { name: 'Level Pass' }).click(); await p.getByText('Faltan 60 XP para el rango D').waitFor(); await shot(p, '31-level-pass', true); await fits(p);
-    await p.evaluate(() => navigator.serviceWorker.ready); await p.reload(); await p.getByText('Rango actual').waitFor();
+    // Una sola visita basta para abrir sin señal. La ruta vacía desactiva la memoria temporal de Chrome: nada puede salir de ahí
+    await p.route('**/nada', (r) => r.continue()); await expect.poll(() => p.evaluate(async () => (await (await caches.open('iw-assets-1')).keys()).map((r) => new URL(r.url).pathname).join()), { timeout: 15_000 }).toMatch(/ticket-art.*\.js|\.js.*ticket-art/);
     // La señal se corta a mitad de una respuesta: el boleto guardado sigue en pantalla
     await p.route('**/participant/me', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: '{"event":{"na' })); await p.reload(); await p.getByText(/Sin conexión\. Datos/).waitFor({ timeout: 20_000 }); await p.getByText('Rango actual').waitFor(); await p.unroute('**/participant/me');
-    await c.setOffline(true); await p.reload(); await p.getByText(/Sin conexión\. Datos/).waitFor({ timeout: 20_000 }); await p.getByRole('tab', { name: 'Mi boleto' }).click(); await p.getByRole('img', { name: 'Código QR de Luis Fernández' }).waitFor(); expect(await p.evaluate(() => [...document.images].every((i) => i.naturalWidth > 0))).toBe(true); await shot(p, '32-sin-conexion', true); await c.close();
+    await c.setOffline(true); await p.reload(); await p.getByText(/Sin conexión\. Datos/).waitFor({ timeout: 20_000 }); await p.getByRole('tab', { name: 'Mi boleto' }).click(); await p.getByRole('img', { name: 'Código QR de Luis Fernández' }).waitFor(); await expect.poll(() => p.evaluate(() => [...document.images].every((i) => i.naturalWidth > 0)), { timeout: 10_000 }).toBe(true); await shot(p, '32-sin-conexion', true); await c.close();
   }, 90_000);
 
   it('la puerta lee el QR con la cámara, confirma y rechaza el segundo intento; el stand suma XP', async () => {

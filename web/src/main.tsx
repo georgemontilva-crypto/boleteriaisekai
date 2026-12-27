@@ -5,6 +5,7 @@ import { Component, lazy, Suspense, useCallback, useEffect, useRef, useState, ty
 import { createRoot } from 'react-dom/client';
 import { Account, homeFor, Invitation, Login, Privacy, StepUp, TicketLink } from './access.tsx';
 import { ApiError, get, OFFLINE, onSessionLost, onStepUp, post, say, session } from './api.ts';
+import { startOffline } from './offline.ts';
 import { forgetPass, PassScreen } from './pass.tsx';
 import { go, Loading, MeContext, Modal, Toaster, toast, usePath, type Me, type User } from './ui.tsx';
 
@@ -56,4 +57,4 @@ function Screen({ path, me }: { path: string; me: Me }) {
 function Go({ to }: { to: string }) { useEffect(() => { go(to, { replace: true }); }, [to]); return null; }
 
 createRoot(document.getElementById('root')!).render(<App />);
-if (import.meta.env.PROD && 'serviceWorker' in navigator) addEventListener('load', () => { navigator.serviceWorker.register('/sw.js').catch(() => {}); });
+startOffline();
