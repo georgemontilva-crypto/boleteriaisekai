@@ -60,6 +60,7 @@ jobs:
           test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3000/api/v1/sales)" = 401
           test "$(docker exec web id -u)" != 0
           test "$(docker inspect -f '{{.State.Running}}' correos)" = true
+          sleep 3 # que el proceso de correos termine de encender
           docker stop -t 20 web correos >/dev/null; test "$(docker inspect -f '{{.State.ExitCode}}' web)" = 0; test "$(docker inspect -f '{{.State.ExitCode}}' correos)" = 0
       - if: failure()
         run: docker logs web; docker logs correos

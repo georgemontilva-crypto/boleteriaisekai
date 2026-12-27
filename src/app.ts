@@ -18,9 +18,10 @@ import { ticketRoutes } from './modules/tickets.ts';
 import { sessionGuard } from './session.ts';
 import { serveWeb, webPage } from './web.ts';
 
-export async function buildApp(d: Deps, opts: { logger?: boolean; rateLimit?: boolean } = {}) {
+export async function buildApp(d: Deps, opts: { logger?: boolean | { stream: { write(s: string): void } }; rateLimit?: boolean } = {}) {
   const app = Fastify({
-    logger: opts.logger ? { redact: ['req.headers.cookie', 'req.headers.authorization', 'req.headers["x-csrf-token"]'] } : false,
+    // Sin lo que va después de «?»: ahí viajan nombres y cédulas cuando administración busca
+    logger: opts.logger ? { redact: ['err.detail', 'err.where'], ...(typeof opts.logger === 'object' ? opts.logger : {}), serializers: { req: (r: any) => ({ method: r.method, url: r.url.split('?')[0], ip: r.ip }) } } : false,
     bodyLimit: 256 * 1024, requestTimeout: 30_000,
     genReqId: () => crypto.randomUUID(),
   }) as unknown as App;

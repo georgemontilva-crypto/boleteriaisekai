@@ -36,6 +36,14 @@ describe('Arranque', () => {
   });
 });
 
+describe('Registros del servidor', () => {
+  it('no guardan búsquedas, cookies, claves ni correos', async () => {
+    let log = ''; const { buildApp } = await import('../src/app.ts'), app = await buildApp(w.d, { rateLimit: false, logger: { stream: { write: (s) => { log += s; } } } }), h = { origin: w.d.cfg.APP_ORIGIN, cookie: w.root.cookie, 'x-csrf-token': w.root.csrf };
+    await app.inject({ url: '/api/v1/sales?q=12345678', headers: h }); await app.inject({ method: 'POST', url: '/api/v1/auth/login', headers: h, payload: { email: 'persona@secreta.co', password: 'clave-secreta' } }); await app.close();
+    expect(log).toContain('/api/v1/sales'); for (const x of ['12345678', 'persona@secreta', 'clave-secreta', w.root.cookie.split('=')[1]!, w.root.csrf]) expect(log, x).not.toContain(x);
+  });
+});
+
 describe('Detrás de Railway', () => {
   it('toma la IP de la cabecera del proxy y nunca de X-Forwarded-For', async () => {
     const seen = async (headers: Record<string, string>) => { await new w.Client().post('/auth/login', { email: 'jorge@test.co', password: 'mala clave' }, headers); return (await w.owner.query(`SELECT host(ip::inet) AS ip FROM audit_logs WHERE action = 'login.failed' ORDER BY id DESC LIMIT 1`)).rows[0].ip; };

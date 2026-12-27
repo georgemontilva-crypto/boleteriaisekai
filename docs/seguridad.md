@@ -14,6 +14,7 @@ Ningún sistema es imposible de vulnerar. Este documento dice qué protege la pl
 - **Códigos QR** al azar de 256 bits. Quien copie la base sin las claves no puede fabricar entradas.
 - **Comprobantes** reconstruidos como imagen nueva y cifrados. Nunca tienen una dirección pública.
 - **Página cerrada a código ajeno.** El navegador solo ejecuta archivos de este dominio y nadie puede incrustar la aplicación en otra web.
+- **Registros sin datos personales.** El servidor anota la ruta, pero no lo que se buscó, ni cookies, claves o correos.
 - **Usuario limitado de base de datos.** La aplicación no puede cambiar la estructura ni sus propios permisos.
 
 ## Lo que debes cuidar
