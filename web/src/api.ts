@@ -40,6 +40,8 @@ async function once<T>(method: string, path: string, body: unknown, o: Options):
   } catch { throw new ApiError(0, OFFLINE, 'No hay conexión con el servidor'); }
   if (r.ok && o.blob) return await r.blob().catch(() => { throw new ApiError(0, OFFLINE, 'Se cortó la descarga'); }) as T;
   const data = await r.json().catch(() => null);
+  // Una respuesta cortada a la mitad no es un éxito vacío: se trata como un corte de conexión y se reintenta
+  if (r.ok && data === null) throw new ApiError(0, OFFLINE, 'Se cortó la conexión antes de recibir la respuesta');
   if (!r.ok) throw new ApiError(r.status, data?.error ?? 'http_' + r.status, data?.message ?? 'El servidor no respondió. Inténtalo de nuevo.', data ?? {});
   if (data?.csrf) csrf = data.csrf;
   return data as T;
