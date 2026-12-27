@@ -1,3 +1,4 @@
+import { isIP } from 'node:net';
 import cookie from '@fastify/cookie';
 import helmet from '@fastify/helmet';
 import rateLimit from '@fastify/rate-limit';
@@ -20,11 +21,15 @@ import { serveWeb, webPage } from './web.ts';
 export async function buildApp(d: Deps, opts: { logger?: boolean; rateLimit?: boolean } = {}) {
   const app = Fastify({
     logger: opts.logger ? { redact: ['req.headers.cookie', 'req.headers.authorization', 'req.headers["x-csrf-token"]'] } : false,
-    trustProxy: (_a, hop) => hop < d.cfg.TRUST_PROXY, bodyLimit: 256 * 1024, requestTimeout: 30_000,
+    bodyLimit: 256 * 1024, requestTimeout: 30_000,
     genReqId: () => crypto.randomUUID(),
   }) as unknown as App;
   app.setValidatorCompiler(validatorCompiler);
   app.setSerializerCompiler(serializerCompiler);
+
+  // La IP real la da el proxy en una cabecera que él mismo reescribe. No se usa X-Forwarded-For: la puede traer el cliente.
+  const header = d.cfg.CLIENT_IP_HEADER;
+  if (header) app.addHook('onRequest', async (r) => { const ip = r.headers[header]; if (typeof ip === 'string' && isIP(ip.trim())) Object.defineProperty(r, 'ip', { value: ip.trim() }); });
 
   await app.register(helmet, { contentSecurityPolicy: { directives: { defaultSrc: ["'none'"], frameAncestors: ["'none'"] } }, hsts: { maxAge: 31_536_000, includeSubDomains: true }, crossOriginResourcePolicy: { policy: 'same-origin' } });
   await app.register(cookie);
@@ -58,7 +63,9 @@ export async function buildApp(d: Deps, opts: { logger?: boolean; rateLimit?: bo
     await salesRoutes(api as App, d);
     templateRoutes(api as App, d);
     api.get('/openapi.json', { config: { access: { perm: 'events.manage' } }, schema: { hide: true } as object }, async () => app.swagger());
-    api.get('/health', { config: { access: 'public' }, schema: { hide: true } as object }, async () => { await d.db.pool.query('SELECT 1'); return { ok: true }; });
+    api.get('/health', { config: { access: 'public' }, schema: { hide: true } as object }, async () => ({ ok: true }));
+    // Aparte de /health a propósito: si la base falla un momento, reiniciar todas las copias a la vez lo empeoraría
+    api.get('/ready', { config: { access: 'public' }, schema: { hide: true } as object }, async () => { await d.db.pool.query('SELECT 1'); return { ok: true }; });
   }, { prefix: '/api/v1' });
   await app.ready();
   return app;

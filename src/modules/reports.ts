@@ -87,12 +87,20 @@ export function reportRoutes(app: App, d: Deps) {
         (SELECT count(*)::int FROM payments p JOIN sales s ON s.id = p.sale_id WHERE s.event_id = ${ev} AND s.status = 'confirmed' AND p.status = 'reported') AS "paymentsToReview",
         (SELECT count(*)::int FROM participant_profiles WHERE event_id = ${ev}) AS profiles, (SELECT coalesce(sum(xp), 0)::int FROM experience_transactions WHERE event_id = ${ev}) AS xp,
         (SELECT count(*)::int FROM mission_completions c JOIN missions m ON m.id = c.mission_id WHERE m.event_id = ${ev}) AS "missionsCompleted",
-        (SELECT count(*)::int FROM shops WHERE event_id = ${ev} AND status = 'active' AND category <> 'patrocinador') AS "activeShops", (SELECT count(*)::int FROM shops WHERE event_id = ${ev} AND status = 'active' AND category = 'patrocinador') AS "activeSponsors"`)),
+        (SELECT count(*)::int FROM shops WHERE event_id = ${ev} AND status = 'active' AND category <> 'patrocinador') AS "activeShops", (SELECT count(*)::int FROM shops WHERE event_id = ${ev} AND status = 'active' AND category = 'patrocinador') AS "activeSponsors",
+        (SELECT count(*)::int FROM notifications WHERE status = 'failed') AS "mailFailed", (SELECT count(*)::int FROM notifications WHERE status = 'pending' AND created_at < ${new Date(d.now().getTime() - 10 * 60_000)}) AS "mailWaiting"`)),
       byShop: await t.rows(sql`SELECT sh.name, count(*)::int AS tickets, sum(p.amount_usd) AS "revenueUsd" FROM sales s JOIN shops sh ON sh.id = s.shop_id JOIN payments p ON p.sale_id = s.id WHERE s.event_id = ${ev} AND s.status = 'confirmed' GROUP BY sh.name ORDER BY 2 DESC`),
       byType: await t.rows(sql`SELECT tt.name, count(*)::int AS tickets, sum(p.amount_usd) AS "revenueUsd" FROM sales s JOIN ticket_types tt ON tt.id = s.ticket_type_id JOIN payments p ON p.sale_id = s.id WHERE s.event_id = ${ev} AND s.status = 'confirmed' GROUP BY tt.name ORDER BY 2 DESC`),
       byDay: await t.rows(sql`SELECT v.day, count(c.id)::int AS admitted FROM event_days v LEFT JOIN check_ins c ON c.event_day_id = v.id WHERE v.event_id = ${ev} GROUP BY v.day ORDER BY v.day`),
       byRank: await t.rows(sql`SELECT l.key AS rank, count(p.id)::int AS participants FROM rank_levels l LEFT JOIN participant_profiles p ON p.event_id = l.event_id AND p.rank_key = l.key WHERE l.event_id = ${ev} GROUP BY l.key, l.min_xp ORDER BY l.min_xp`),
     };
+  }));
+
+  /** Vuelve a poner en cola los correos que agotaron sus intentos */
+  app.post('/notifications/retry', { config: { access: { perm: 'events.manage' } }, schema: { tags: ['reports'] } }, async (r) => d.db.tx('all', async (t) => {
+    const n = await t.run(sql`UPDATE notifications SET status = 'pending', attempts = 0, next_attempt_at = ${d.now()} WHERE status = 'failed'`);
+    await audit(t, d, r, 'mail.retried', { detail: { rows: n } });
+    return { queued: n };
   }));
 
   // ───────── Exportaciones en CSV, Excel y PDF

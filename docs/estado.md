@@ -1,6 +1,6 @@
 # Estado y pendientes
 
-Actualizado: 27 de diciembre de 2026, versión 0.4.0 (Fase 4, aplicación web).
+Actualizado: 27 de diciembre de 2026, versión 0.5.0 (Fase 4, preparada para montarse en producción).
 
 ## Casos de prueba de la especificación
 
@@ -41,7 +41,9 @@ Esto **no** demuestra las 5.000 personas simultáneas. Esa prueba se hace en la 
 - Cámara, linterna, compartir e instalación en teléfonos físicos, sobre todo iPhone.
 - Correos con Resend: se probó la cola y los reintentos, no un envío real.
 - Comprobantes en S3: se probó contra un servidor simulado, no contra un proveedor.
-- `Dockerfile`: no se pudo construir la imagen en el entorno de desarrollo. Los mismos pasos (instalar, compilar, migrar y arrancar) sí se probaron fuera de Docker.
+- `.railway/railway.ts`: sus tipos y su resultado están revisados, pero todavía no se ha aplicado en una cuenta de Railway.
+
+La imagen de producción sí está comprobada: GitHub la construye, la arranca con PostgreSQL 18 y verifica que migra, espera a la base y responde.
 
 ## No construido todavía
 

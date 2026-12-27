@@ -10,7 +10,7 @@ export interface Storage { put(key: string, data: Buffer): Promise<void>; get(ke
 export function makeStorage(cfg: Config, crypto: Crypto): Storage {
   if (cfg.STORAGE_DRIVER === 's3') {
     const s3 = new S3Client({
-      endpoint: cfg.S3_ENDPOINT!, region: cfg.S3_REGION, forcePathStyle: true, requestChecksumCalculation: 'WHEN_REQUIRED', responseChecksumValidation: 'WHEN_REQUIRED',
+      endpoint: cfg.S3_ENDPOINT!, region: cfg.S3_REGION, forcePathStyle: cfg.S3_PATH_STYLE, requestChecksumCalculation: 'WHEN_REQUIRED', responseChecksumValidation: 'WHEN_REQUIRED',
       credentials: { accessKeyId: cfg.S3_ACCESS_KEY_ID!, secretAccessKey: cfg.S3_SECRET_ACCESS_KEY! },
     });
     return {

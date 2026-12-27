@@ -1,6 +1,6 @@
 {
   "name": "isekai-world-plataforma",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "private": true,
   "type": "module",
   "engines": {
@@ -20,7 +20,8 @@
     "test": "vitest run",
     "load": "tsx test/carga.ts",
     "build:web": "vite build web",
-    "dev:web": "vite web"
+    "dev:web": "vite web",
+    "release": "node dist/migrate.js && node dist/setup.js"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1197.0",
@@ -57,6 +58,7 @@
     "jsqr": "^1.4.0",
     "pdfjs-dist": "^6.5.438",
     "playwright-core": "^1.66.1",
+    "railway": "^3.26.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "tsx": "^4.23.16",

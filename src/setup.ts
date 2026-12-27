@@ -19,20 +19,33 @@ export async function seedEvent(t: Tx) {
   await t.run(sql`INSERT INTO shops (event_id, name, category, can_sell) VALUES (${ev}, 'Taquilla propia', 'taquilla', true)`);
   return ev;
 }
+/** Primer super administrador. Si nunca aceptó su invitación (o venció), emite otra; si ya entró, no hace nada. */
 export async function firstAdmin(t: Tx, d: Deps, email: string, name: string) {
-  if (await t.one(sql`SELECT 1 FROM user_roles WHERE role_key = 'super_admin'`)) return null;
-  const u = (await t.one(sql`INSERT INTO users (email, name) VALUES (${email.trim().toLowerCase()}, ${name}) RETURNING id`))!;
+  const mail = email.trim().toLowerCase(), have = await t.rows(sql`SELECT u.id, u.email, u.status FROM users u JOIN user_roles r ON r.user_id = u.id WHERE r.role_key = 'super_admin'`);
+  if (have.some((u) => u.status !== 'invited')) return null;
+  const same = have.find((u) => u.email === mail);
+  if (same) return createInvite(t, d, same.id);
+  if (have.length) throw new Error('Ya hay una invitación de administrador para otro correo. Usa ese correo o revísalo antes de seguir.');
+  const u = (await t.one(sql`INSERT INTO users (email, name) VALUES (${mail}, ${name}) RETURNING id`))!;
   await t.run(sql`INSERT INTO user_roles VALUES (${u.id}, 'super_admin', NULL)`);
   return createInvite(t, d, u.id);
+}
+/** Escribe y vuelve a leer un archivo: mejor descubrir aquí un almacén mal configurado que en la primera venta. */
+export async function checkStorage(d: Deps) {
+  const probe = Buffer.from('prueba ' + d.now().toISOString());
+  await d.storage.put('sistema/prueba', probe);
+  if (!(await d.storage.get('sistema/prueba')).equals(probe)) throw new Error('El almacén de archivos no devolvió lo mismo que se guardó');
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
   const d = makeDeps(), { ADMIN_EMAIL, ADMIN_NAME } = process.env;
-  if (!ADMIN_EMAIL || !ADMIN_NAME) throw new Error('Indica ADMIN_EMAIL y ADMIN_NAME');
+  await checkStorage(d).catch((e) => { throw new Error('El almacén de comprobantes no funciona: ' + e.message); });
+  console.log('Almacén de comprobantes: correcto');
   await d.db.tx('none', async (t) => {
     if (!(await t.one(sql`SELECT 1 FROM events`))) { await seedEvent(t); console.log('Evento 2027 creado'); }
+    if (!ADMIN_EMAIL || !ADMIN_NAME) { console.log('Sin ADMIN_EMAIL y ADMIN_NAME: no se creó el administrador. Agrégalos y vuelve a desplegar.'); return; }
     const url = await firstAdmin(t, d, ADMIN_EMAIL, ADMIN_NAME);
-    console.log(url ? `Crea tu contraseña (vence en 72 h, un solo uso):\n${url}` : 'Ya existe un super administrador: no se creó otro');
+    console.log(url ? `Crea tu contraseña (vence en 72 h, un solo uso):\n${url}` : 'El super administrador ya tiene su cuenta: no se creó otra');
   });
   await d.db.pool.end();
 }

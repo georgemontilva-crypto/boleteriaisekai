@@ -2,7 +2,7 @@
 
 Boletería digital con QR, check-in y Level Pass para Isekai World Fest (14 y 15 de agosto de 2027) y las ediciones que sigan.
 
-**Estado: Fase 4 de 8.** Funcionan la API, la base de datos y la aplicación web para administración, tiendas, puerta y asistentes. Todavía no está publicada ni ha pasado la revisión externa de seguridad: no la uses en un evento real. Lo que falta está en [docs/estado.md](docs/estado.md).
+**Estado: Fase 4 de 8.** Funcionan la API, la base de datos y la aplicación web para administración, tiendas, puerta y asistentes. Está lista para montarse en Railway con [docs/produccion.md](docs/produccion.md), pero todavía no ha pasado la revisión externa de seguridad ni la prueba de 5.000 personas: no abras la venta antes. Lo que falta está en [docs/estado.md](docs/estado.md).
 
 ## Ponerla en marcha
 
@@ -42,6 +42,7 @@ La especificación de la API se genera sola en `/api/v1/openapi.json` (requiere 
 
 ## Documentación
 
+- [Puesta en producción](docs/produccion.md)
 - [Estado y pendientes](docs/estado.md)
 - [Decisiones técnicas](docs/decisiones.md)
 - [Modelo de datos](docs/datos.md)

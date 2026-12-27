@@ -6,7 +6,8 @@ jobs:
     runs-on: ubuntu-latest
     services:
       postgres:
-        image: postgres:16
+        # La misma versión que instala Railway
+        image: postgres:18
         # Clave solo para la base desechable de esta verificación
         env: { POSTGRES_PASSWORD: pruebas }
         ports: ['5432:5432']
@@ -22,3 +23,43 @@ jobs:
       - run: npm test
         env: { TEST_DATABASE_URL: 'postgres://postgres:pruebas@127.0.0.1:5432/postgres' }
       - run: npm audit --omit=dev --audit-level=high
+  # Construye la imagen de producción y la arranca como en Railway: migrar, crear el evento, web y correos
+  image:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18
+        env: { POSTGRES_PASSWORD: pruebas }
+        ports: ['5432:5432']
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v5
+      - run: docker build -t boleteria .
+      - name: Arrancar y comprobar
+        run: |
+          set -euo pipefail
+          key() { openssl rand -base64 32; }
+          cat > /tmp/env <<EOF
+          APP_ORIGIN=https://boletos.prueba.test
+          DATABASE_URL=postgresql://isekai_app:solo-pruebas@127.0.0.1:5432/postgres
+          ENC_KEYS=$(key)
+          HASH_KEY=$(key)
+          ALLOW_LOCAL_STORAGE=true
+          STORAGE_DIR=/tmp/archivos
+          CLIENT_IP_HEADER=x-real-ip
+          EOF
+          run() { docker run --network host --env-file /tmp/env "$@"; }
+          # La web se enciende primero, sin base preparada: debe esperar y no responder todavía
+          run -d --name web boleteria
+          sleep 5; if curl -sf http://127.0.0.1:3000/api/v1/health; then echo 'Respondió sin base'; exit 1; fi
+          for i in 1 2; do run --rm -e MIGRATION_DATABASE_URL=postgresql://postgres:pruebas@127.0.0.1:5432/postgres -e ADMIN_EMAIL=a@prueba.test -e ADMIN_NAME=Prueba boleteria npm run release > /tmp/release; grep -q '/invitacion#' /tmp/release; done
+          run -d --name correos boleteria node dist/worker.js
+          for i in $(seq 20); do curl -sf http://127.0.0.1:3000/api/v1/ready && break; sleep 2; done
+          curl -sf http://127.0.0.1:3000/api/v1/events/current | grep -q 'Isekai World Fest 2027'
+          curl -sf http://127.0.0.1:3000/vender | grep -q '<div id="root">'
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3000/api/v1/sales)" = 401
+          test "$(docker exec web id -u)" != 0
+          test "$(docker inspect -f '{{.State.Running}}' correos)" = true
+          docker stop -t 20 web correos >/dev/null; test "$(docker inspect -f '{{.State.ExitCode}}' web)" = 0; test "$(docker inspect -f '{{.State.ExitCode}}' correos)" = 0
+      - if: failure()
+        run: docker logs web; docker logs correos

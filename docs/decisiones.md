@@ -20,6 +20,13 @@
 - **Las correcciones no borran nada.** Anular una venta o revertir XP crea un registro nuevo con motivo.
 - **Sorteo:** la lista de elegibles se congela junto con la huella de una semilla secreta. Al sortear se revela la semilla, y cualquiera puede recalcular el resultado.
 
+## Producción
+
+- **La web no conoce la conexión de dueño de la base.** Las migraciones las aplica el servicio de correos, que no es público, y la web espera a que terminen.
+- **`/health` no consulta la base; `/ready`, sí.** Railway reinicia las copias que no responden. Si la base fallara un momento, reiniciarlas todas lo empeoraría.
+- **En producción no se permite guardar comprobantes en el disco del servidor**, porque se borra en cada despliegue.
+- **La configuración de Railway va en `.railway/railway.ts`.** Los servicios nuevos ya no aceptan `railway.json`.
+
 ## Concurrencia
 
 - Dos ventas simultáneas toman boletos distintos (`FOR UPDATE SKIP LOCKED`).

@@ -188,14 +188,14 @@ describe('Piezas', () => {
     x[x.length - 1]! ^= 1; expect(() => old.decrypt(x)).toThrow();
   });
   it('la configuración insegura no arranca', () => {
-    const ok = { NODE_ENV: 'production', DATABASE_URL: 'x', APP_ORIGIN: 'https://a.co', ENC_KEYS: '1:' + randomBytes(32).toString('base64'), HASH_KEY: randomBytes(32).toString('base64') };
-    expect(() => loadConfig(ok)).not.toThrow();
-    for (const bad of [{ APP_ORIGIN: 'http://a.co' }, { HASH_KEY: 'corta' }, { ENC_KEYS: '1:corta' }, { STORAGE_DRIVER: 's3' }]) expect(() => loadConfig({ ...ok, ...bad })).toThrow('Configuración inválida');
+    const ok = { NODE_ENV: 'production', DATABASE_URL: 'x', APP_ORIGIN: 'https://a.co', ENC_KEYS: '1:' + randomBytes(32).toString('base64'), HASH_KEY: randomBytes(32).toString('base64'), STORAGE_DRIVER: 's3', S3_ENDPOINT: 'https://x.co', S3_BUCKET: 'b', S3_ACCESS_KEY_ID: 'a', S3_SECRET_ACCESS_KEY: 's' };
+    expect(() => loadConfig(ok)).not.toThrow(); expect(loadConfig({ ...ok, ENC_KEYS: ok.HASH_KEY.slice(0, 43) }).ENC_KEYS).toMatchObject([{ id: 1 }]); expect(() => loadConfig({ ...ok, ENC_KEYS: `${ok.ENC_KEYS},${ok.ENC_KEYS}` })).toThrow();
+    for (const bad of [{ APP_ORIGIN: 'http://a.co' }, { HASH_KEY: 'corta' }, { ENC_KEYS: '1:corta' }, { S3_BUCKET: undefined }, { STORAGE_DRIVER: 'local' }, { APP_ORIGIN: 'https://a.co/' }]) expect(() => loadConfig({ ...ok, ...bad })).toThrow('Configuración inválida');
   });
   it('guarda y recupera cifrado en un almacén compatible con S3', async () => {
     const files = new Map<string, Buffer>(), srv = createServer((q, s) => { const c: Buffer[] = []; q.on('data', (x) => c.push(x)); q.on('end', () => { const p = q.url!.split('?')[0]!; if (!q.headers.authorization?.startsWith('AWS4-HMAC-SHA256')) return s.writeHead(403).end(); if (q.method === 'PUT') { files.set(p, Buffer.concat(c)); return s.writeHead(200).end(); } s.writeHead(200).end(files.get(p)); }); });
     await new Promise<void>((r) => srv.listen(0, r));
-    const cfg = { ...w.d.cfg, STORAGE_DRIVER: 's3' as const, S3_ENDPOINT: `http://127.0.0.1:${(srv.address() as any).port}`, S3_BUCKET: 'b', S3_ACCESS_KEY_ID: 'a', S3_SECRET_ACCESS_KEY: 's' }, st = makeStorage(cfg, w.d.crypto);
+    const cfg = { ...w.d.cfg, STORAGE_DRIVER: 's3' as const, S3_PATH_STYLE: true, S3_ENDPOINT: `http://127.0.0.1:${(srv.address() as any).port}`, S3_BUCKET: 'b', S3_ACCESS_KEY_ID: 'a', S3_SECRET_ACCESS_KEY: 's' }, st = makeStorage(cfg, w.d.crypto);
     await st.put('receipts/1', Buffer.from('foto')); expect((await st.get('receipts/1')).toString()).toBe('foto'); expect([...files.values()][0]!.includes('foto')).toBe(false);
     srv.close();
   });

@@ -20,7 +20,7 @@ Ningún sistema es imposible de vulnerar. Este documento dice qué protege la pl
 
 - `ENC_KEYS` y `HASH_KEY` van solo en las variables del servidor, con una copia en un gestor de contraseñas. **Si se pierden, los datos cifrados no se recuperan.**
 - `MIGRATION_DATABASE_URL` no debe estar en el servicio que atiende al público.
-- `TRUST_PROXY` debe coincidir con los proxies reales. Un número mayor permitiría falsear la dirección IP.
+- `CLIENT_IP_HEADER` debe ser una cabecera que el proxy reescriba siempre (en Railway, `x-real-ip`). Si se pone otro servicio delante, como Cloudflare, hay que cambiarla: si no, todos los visitantes compartirían una misma IP.
 - Los días del evento, sube `RATE_LIMIT_PER_IP` si todo el recinto sale por una sola dirección.
 
 ## Límites conocidos
