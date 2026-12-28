@@ -1,6 +1,7 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import sharp from 'sharp';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { buildApp } from '../src/app.ts';
 import { buyer, ORIGIN, person, world, type World } from './harness.ts';
 
 let w: World, t: Record<string, string>;
@@ -109,5 +110,14 @@ describe('Abuso', () => {
   it('la base impide editar un pedido, y desde la tienda de la web no se vende a mano', async () => {
     const o = await one(`SELECT id, shop_id FROM web_orders WHERE status = 'approved' LIMIT 1`); await expect(w.db.tx('all', (q) => q.run(w.sql`UPDATE web_orders SET status = 'pending', decided_by = NULL, decided_at = NULL WHERE id = ${o.id}`))).rejects.toThrow(); await expect(w.db.tx('all', (q) => q.run(w.sql`UPDATE web_orders SET unit_usd = 1 WHERE status = 'pending'`))).rejects.toThrow();
     expect((await w.root.patch('/shops/' + o.shop_id, { canSell: true })).body.error).toBe('web_shop'); expect((await w.root.post('/sales', { shopId: o.shop_id, ...body({ payment: { method: 'efectivo' } }) }, { 'idempotency-key': randomUUID() })).status).toBe(403);
+  });
+});
+
+describe('Cambio de dirección', () => {
+  it('una página de la dirección vieja lleva a la nueva; la API y los archivos no se mueven, y no sirve para mandar a otra web', async () => {
+    const app = await buildApp({ ...w.d, cfg: { ...w.d.cfg, OLD_HOSTS: ['vieja.test'] } }, { rateLimit: false }), go = (url: string, host = 'vieja.test') => app.inject({ url, headers: { host } });
+    expect((await go('/comprar?x=1')).headers.location).toBe(ORIGIN + '/comprar?x=1'); expect((await go('//malo.test/x')).headers.location ?? ORIGIN + '/').toMatch(new RegExp('^' + ORIGIN + '/')); expect((await go('//malo/x')).headers.location).toMatch(new RegExp('^' + ORIGIN + '/'));
+    for (const r of [await go('/api/v1/health'), await go('/assets/a.js'), await go('/sw.js'), await go('/comprar', 'boletos.test')]) expect(r.statusCode).not.toBe(302);
+    await app.close();
   });
 });

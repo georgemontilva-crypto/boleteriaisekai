@@ -3,7 +3,9 @@
 import { bucket, defineRailway, github, postgres, preserve, project, ref, service, type VariableConfig } from 'railway/iac';
 
 /** Dirección definitiva, sin https (por ejemplo, 'boletos.midominio.com'). Vacía: usa la que asigne Railway. */
-const DOMAIN = '';
+const DOMAIN = 'boletos.isekaiworld.co';
+/** Direcciones anteriores: sus enlaces llevan a DOMAIN */
+const OLD_HOSTS = 'web-production-92cde1e7.up.railway.app';
 /** Copias de la web. Los días del evento se sube: ver docs/produccion.md */
 const WEB_COPIES = 2;
 const REGION = 'us-east4-eqdc4a'; // Virginia: la más cercana a Venezuela
@@ -40,7 +42,7 @@ export default defineRailway(() => {
     deploy: { restartPolicyType: 'ALWAYS', overlapSeconds: 20, drainingSeconds: 40 },
     ...(DOMAIN ? { domains: [{ domain: DOMAIN, port: 3000 }] } : {}),
     env: {
-      ...common, PORT: '3000', DB_POOL_MAX: '10', CLIENT_IP_HEADER: 'x-real-ip', RATE_LIMIT_PER_IP: '6000',
+      ...common, OLD_HOSTS, PORT: '3000', DB_POOL_MAX: '10', CLIENT_IP_HEADER: 'x-real-ip', RATE_LIMIT_PER_IP: '6000',
       ENC_KEYS: jobs.env.ENC_KEYS!, HASH_KEY: jobs.env.HASH_KEY!, DATABASE_URL: url('${{correos.APP_DB_PASSWORD}}'),
     },
   });

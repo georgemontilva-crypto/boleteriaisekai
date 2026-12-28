@@ -15,7 +15,7 @@ Railway cobra por uso. Los respaldos y la recuperación a un momento exacto nece
 
 ## Antes de empezar
 
-1. **Dirección definitiva.** Los correos y los PDF la llevan escrita: si cambia después de vender, los enlaces ya entregados dejan de funcionar. Escríbela en `DOMAIN`, en `.railway/railway.ts`.
+1. **Dirección definitiva.** Los correos y los PDF la llevan escrita: si cambia después de vender, deja la anterior en `OLD_HOSTS` y conectada en Railway, o los enlaces ya entregados dejan de funcionar. Escríbela en `DOMAIN`, en `.railway/railway.ts`.
 2. **Correo.** Una cuenta de Resend con el dominio del remitente verificado.
 3. **Repositorio privado.** No contiene claves, pero no hay motivo para publicar cómo funciona la seguridad.
 

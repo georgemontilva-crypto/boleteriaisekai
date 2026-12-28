@@ -35,6 +35,14 @@ export async function buildApp(d: Deps, opts: { logger?: boolean | { stream: { w
 
   if (header) app.addHook('onRequest', async (r) => { const ip = proxyIp(r); if (ip) Object.defineProperty(r, 'ip', { value: ip }); });
 
+  // Al cambiar de dirección, los enlaces ya enviados siguen sirviendo: el navegador conserva lo que va después de «#».
+  // Solo páginas. El destino es siempre APP_ORIGIN, así que nadie puede usarlo para mandar a otra web.
+  const old = new Set(d.cfg.OLD_HOSTS);
+  if (old.size) app.addHook('onRequest', async (r, reply) => {
+    const path = r.url.split('?')[0]!;
+    if ((r.method === 'GET' || r.method === 'HEAD') && old.has(String(r.headers.host ?? '').toLowerCase()) && path.startsWith('/') && !/^\/(api|assets)\/|\./.test(path)) return reply.header('cache-control', 'no-store').redirect(new URL(r.url.replace(/^\/+/, '/'), d.cfg.APP_ORIGIN).href, 302);
+  });
+
   await app.register(helmet, { contentSecurityPolicy: { directives: { defaultSrc: ["'none'"], frameAncestors: ["'none'"] } }, hsts: { maxAge: 31_536_000, includeSubDomains: true }, crossOriginResourcePolicy: { policy: 'same-origin' } });
   await app.register(cookie);
   // Por conexión solo se corta lo desmedido: en el recinto miles de teléfonos comparten una dirección.

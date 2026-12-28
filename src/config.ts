@@ -10,6 +10,8 @@ const schema = z.object({
   DB_POOL_MAX: z.coerce.number().default(10),
   /** Dirección pública de la plataforma; las peticiones de otro origen se rechazan */
   APP_ORIGIN: z.url(),
+  /** Direcciones anteriores, separadas por coma y sin https: sus enlaces llevan a APP_ORIGIN */
+  OLD_HOSTS: z.string().default('').transform((v) => v.split(',').map((x) => x.trim().toLowerCase()).filter(Boolean)),
   /** Claves de cifrado "id:base64", separadas por coma; una sola clave sin id vale como la 1. La primera cifra; todas descifran (rotación) */
   ENC_KEYS: z.string().transform((v, ctx) => {
     const keys = v.split(',').map((p) => { const [id, k] = p.includes(':') ? p.trim().split(':') : ['1', p.trim()]; return { id: Number(id), key: Buffer.from(k ?? '', 'base64') }; });
