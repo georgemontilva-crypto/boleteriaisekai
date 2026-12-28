@@ -7,7 +7,7 @@ import { newCode, sha256 } from '../crypto.ts';
 import { sql, type Row, type Tx } from '../db.ts';
 import { createEntry, qrOf, renewEntry } from '../entries.ts';
 import { AppError, bad, conflict, forbidden, notFound } from '../errors.ts';
-import { day, fullDocument, id, idParam, insertPerson, maskedDocument, page, person, reason, text } from '../inputs.ts';
+import { day, fullDocument, id, idParam, insertPerson, maskedDocument, page, person, reason, text, type Person } from '../inputs.ts';
 import { perSession } from '../session.ts';
 import { notify } from '../notify.ts';
 import { daysText, designFor, publicDesign, ticketPdf } from '../ticket.ts';
@@ -28,11 +28,19 @@ const saleBody = z.object({
 type SaleBody = z.output<typeof saleBody>;
 
 /** Precio final con el recargo del método; en bolívares, con la tasa de este momento. */
-function quote(price: number, m: Row, rate: number | null) {
+export function quote(price: number, m: Row, rate: number | null) {
   const usd = m.surcharge_pct > 0 ? Math.round(price * (1 + m.surcharge_pct / 100)) : price;
   return { usd, bs: m.currency === 'VES' && rate ? cents(usd * rate) : null };
 }
-const lastRate = async (t: Tx, eventId: string) => (await t.one(sql`SELECT bs_per_usd FROM exchange_rates WHERE event_id = ${eventId} ORDER BY id DESC LIMIT 1`))?.bs_per_usd ?? null;
+export const lastRate = async (t: Tx, eventId: string) => (await t.one(sql`SELECT bs_per_usd FROM exchange_rates WHERE event_id = ${eventId} ORDER BY id DESC LIMIT 1`))?.bs_per_usd ?? null;
+
+export const tooLarge = () => { throw new AppError(413, 'file_too_large', 'La imagen pesa más de 10 MB'); };
+/** Vuelve a codificar la foto: quita ubicación, contenido oculto y cualquier cosa que no sea la imagen */
+export async function cleanPhoto(raw: Buffer) {
+  const hex = raw.subarray(0, 12).toString('hex');
+  if (!(hex.startsWith('ffd8ff') || hex.startsWith('89504e470d0a1a0a') || (hex.startsWith('52494646') && hex.endsWith('57454250')))) throw bad('file_type', 'Usa una foto JPG, PNG o WEBP');
+  return sharp(raw, { limitInputPixels: 50_000_000 }).rotate().resize(1600, 1600, { fit: 'inside', withoutEnlargement: true }).jpeg({ quality: 80 }).toBuffer().catch(() => { throw bad('file_broken', 'No pudimos leer la imagen. Toma la foto otra vez.'); });
+}
 
 export async function salesRoutes(app: App, d: Deps) {
   await app.register(multipart, { limits: { fileSize: 10 * 1024 * 1024, files: 1, fields: 2 } });
@@ -61,10 +69,7 @@ export async function salesRoutes(app: App, d: Deps) {
   app.post('/receipts', { config: { access: { perm: 'sales.create' }, ...perSession(120) }, schema: { ...tag, consumes: ['multipart/form-data'], querystring: z.object({ shopId: id.optional() }) } }, async (r, reply) => {
     const f = await r.file();
     if (!f) throw bad('file_missing', 'Adjunta la foto del comprobante');
-    const raw = await f.toBuffer().catch(() => { throw new AppError(413, 'file_too_large', 'La imagen pesa más de 10 MB'); });
-    const hex = raw.subarray(0, 12).toString('hex');
-    if (!(hex.startsWith('ffd8ff') || hex.startsWith('89504e470d0a1a0a') || (hex.startsWith('52494646') && hex.endsWith('57454250')))) throw bad('file_type', 'Usa una foto JPG, PNG o WEBP');
-    const img = await sharp(raw, { limitInputPixels: 50_000_000 }).rotate().resize(1600, 1600, { fit: 'inside', withoutEnlargement: true }).jpeg({ quality: 80 }).toBuffer().catch(() => { throw bad('file_broken', 'No pudimos leer la imagen. Toma la foto otra vez.'); });
+    const raw = await f.toBuffer().catch(tooLarge), img = await cleanPhoto(raw);
     const shop = await d.db.tx(scopeOf(me(r)), async (t) => requireShop(t, me(r), (await currentEvent(t)).id, r.query.shopId, 'can_sell', d.now(), 'sales.read_all'));
     const key = `receipts/${shop.event_id}/${randomUUID()}`;
     await d.storage.put(key, img);
@@ -235,20 +240,9 @@ async function sell(t: Tx, d: Deps, r: any, b: SaleBody, key: string, fingerprin
   await requireOpen(t, ev.id, 'sales', now);
   const shop = await requireShop(t, u, ev.id, b.shopId, 'can_sell', now, 'sales.read_all');
   const tt = await t.one(sql`SELECT * FROM ticket_types WHERE id = ${b.ticketTypeId} AND event_id = ${ev.id}`);
-  if (!tt || !tt.active) throw conflict('type_unavailable', 'Ese boleto no está a la venta');
-  if (tt.price_usd === null) throw conflict('price_missing', `«${tt.name}» todavía no tiene precio`);
-  if ((tt.sale_from && now < tt.sale_from) || (tt.sale_to && now >= tt.sale_to)) throw conflict('type_out_of_dates', `«${tt.name}» está fuera de sus fechas de venta`);
+  onSale(tt, now);
 
-  const days = await t.rows(sql`SELECT id, day FROM event_days WHERE event_id = ${ev.id} ORDER BY day`);
-  let dayIds = days.map((x) => x.id as string);
-  if (tt.access_mode === 'single_day') {
-    const chosen = days.find((x) => x.day === b.day);
-    if (!chosen) throw bad('day_required', 'Elige el día al que asistirá');
-    dayIds = [chosen.id];
-  } else if (b.day) throw bad('day_not_allowed', 'Este boleto incluye todos los días');
-
-  const parts = (await t.rows(sql`SELECT component_id AS id, quantity FROM ticket_type_components WHERE ticket_type_id = ${tt.id} ORDER BY component_id`)).flatMap((c) => Array<string>(c.quantity).fill(c.id));
-  const typeIds = parts.length ? parts : [tt.id as string];
+  const { dayIds, typeIds } = await contents(t, ev.id, tt, b.day);
   const need = typeIds.length - (b.forBuyer ? 1 : 0);
   if (b.attendees.length !== need) throw bad('attendees', need ? `Faltan los datos de quien usará el boleto: se esperan ${need} y llegaron ${b.attendees.length}` : 'El boleto es para el comprador: no envíes otro asistente');
 
@@ -259,7 +253,7 @@ async function sell(t: Tx, d: Deps, r: any, b: SaleBody, key: string, fingerprin
   if (m.currency === 'VES' && rate === null) throw conflict('rate_missing', 'Falta configurar la tasa del día');
   if (m.needs_reference && !b.payment.reference) throw bad('reference_required', 'Escribe la referencia del pago');
   if (m.needs_receipt && !b.payment.receiptId) throw bad('receipt_required', 'Falta la foto del comprobante');
-  const q = quote(tt.price_usd, m, rate), warnings: string[] = [];
+  const q = quote(tt.price_usd, m, rate);
   const reference = b.payment.reference?.toUpperCase() ?? null;
   if (b.payment.receiptId) {
     const c = await t.one(sql`SELECT * FROM payment_receipts WHERE id = ${b.payment.receiptId} AND shop_id = ${shop.id} AND uploaded_by = ${u.id}`);
@@ -270,37 +264,77 @@ async function sell(t: Tx, d: Deps, r: any, b: SaleBody, key: string, fingerprin
   // Cupo de la tienda: la base impide pasarse aunque lleguen dos ventas a la vez
   if (!(await t.run(sql`UPDATE shops SET sold_count = sold_count + 1 WHERE id = ${shop.id} AND (ticket_quota IS NULL OR sold_count < ticket_quota)`))) throw conflict('shop_quota', 'La tienda ya vendió todo su cupo');
   // Boleto libre: SKIP LOCKED reparte boletos distintos entre ventas simultáneas
-  const k = await t.one(sql`SELECT k.id FROM tickets k JOIN ticket_batches b ON b.id = k.batch_id WHERE k.ticket_type_id = ${tt.id} AND k.status = 'available'
-    AND (b.valid_from IS NULL OR b.valid_from <= ${now}) AND (b.valid_to IS NULL OR b.valid_to > ${now}) LIMIT 1 FOR UPDATE OF k SKIP LOCKED`);
+  const [k] = await freeTickets(t, tt.id, 1, now);
   if (!k) throw conflict('sold_out', `Se agotaron los boletos «${tt.name}»`);
 
-  const buyerId = await insertPerson(t, d.crypto, b.buyer);
-  const sale = (await t.one(sql`INSERT INTO sales (event_id, op_code, shop_id, seller_id, buyer_id, ticket_type_id, price_usd, commission_usd, idempotency_key, request_hash, privacy_accepted_at, created_at)
-    VALUES (${ev.id}, ${newCode('OP')}, ${shop.id}, ${u.id}, ${buyerId}, ${tt.id}, ${tt.price_usd}, ${shop.commission_usd}, ${key}, ${fingerprint}, ${now}, ${now}) RETURNING id, op_code`))!;
-  // Una misma referencia o foto en dos ventas no se bloquea (alguien puede pagar varios boletos juntos), pero se marca para revisar
-  if (reference) {
-    // Se consulta en todas las tiendas y se vuelve a cerrar la vista
-    await t.run(sql`SELECT set_config('app.scope', 'all', true)`);
-    const dup = await t.one(sql`SELECT EXISTS (SELECT 1 FROM payments WHERE method_key = ${m.key} AND reference = ${reference}) AS ref,
-      EXISTS (SELECT 1 FROM payment_receipts a JOIN payment_receipts z ON z.sha256 = a.sha256 AND z.id <> a.id JOIN payments p ON p.receipt_id = z.id WHERE a.id = ${b.payment.receiptId ?? null}) AS photo`);
-    const scope = scopeOf(u);
-    await t.run(sql`SELECT set_config('app.scope', ${scope === 'all' ? 'all' : 'shops'}, true)`);
-    if (dup!.ref) warnings.push('reference_repeated');
-    if (dup!.photo) warnings.push('receipt_repeated');
-  }
-  await t.run(sql`INSERT INTO payments (sale_id, shop_id, method_key, method_label, amount_usd, bs_per_usd, amount_bs, reference, receipt_id, warnings)
-    VALUES (${sale.id}, ${shop.id}, ${m.key}, ${m.label}, ${q.usd}, ${m.currency === 'VES' ? rate : null}, ${q.bs}, ${reference}, ${b.payment.receiptId ?? null}, ${warnings})`);
-  // Segunda barrera: si el boleto dejó de estar libre, la venta entera se deshace
-  if (!(await t.run(sql`UPDATE tickets SET status = 'sold', sale_id = ${sale.id} WHERE id = ${k.id} AND status = 'available'`))) throw conflict('ticket_taken', 'Ese boleto acaba de venderse. Inténtalo de nuevo.');
+  // Una misma referencia o foto en dos ventas no se bloquea (alguien puede pagar varios boletos juntos), pero se marca para revisar.
+  // Se consulta en todas las tiendas y se vuelve a cerrar la vista
+  const scope = scopeOf(u);
+  await t.run(sql`SELECT set_config('app.scope', 'all', true)`);
+  const sha = b.payment.receiptId ? (await t.one(sql`SELECT sha256 FROM payment_receipts WHERE id = ${b.payment.receiptId}`))!.sha256 as Buffer : null;
+  const warnings = await repeated(t, m.key, reference, sha);
+  await t.run(sql`SELECT set_config('app.scope', ${scope === 'all' ? 'all' : 'shops'}, true)`);
 
-  const people = [...(b.forBuyer ? [b.buyer] : []), ...b.attendees], entries = [];
-  for (const [i, p] of people.entries()) {
-    const personId = b.forBuyer && i === 0 ? buyerId : await insertPerson(t, d.crypto, p);
-    entries.push(await createEntry(t, d, { eventId: ev.id, ticketId: k.id, saleId: sale.id, seq: i + 1, typeId: typeIds[i]!, person: p, personId, dayIds, by: u.id }));
+  const buyerId = await insertPerson(t, d.crypto, b.buyer);
+  const sale = await issue(t, d, {
+    ev, shop, tt, sellerId: u.id, buyerId, forBuyer: b.forBuyer, people: [...(b.forBuyer ? [b.buyer] : []), ...b.attendees], ticketId: k.id, dayIds, typeIds, key, fingerprint, privacyAt: now,
+    payment: { key: m.key, label: m.label, usd: q.usd, rate: m.currency === 'VES' ? rate : null, bs: q.bs, reference, receiptId: b.payment.receiptId ?? null, warnings },
+  });
+  await notify(t, d, 'ticket', b.buyer.email!, { event: ev.name, opCode: sale.opCode, type: tt.name, entries: sale.entries.map(({ name, code, url }) => ({ name, code, url })) });
+  await audit(t, d, r, 'sale.created', { entity: 'sale', id: sale.id, shopId: shop.id, eventId: ev.id, suspicious: warnings.length > 0, detail: { opCode: sale.opCode, type: tt.key, method: m.key, amountUsd: q.usd, warnings } });
+  return sale.id;
+}
+
+// ───────── Lo que comparten la venta de una tienda y la aprobación de un pedido de la web
+export function onSale(tt: Row | undefined, now: Date): asserts tt is Row {
+  if (!tt || !tt.active) throw conflict('type_unavailable', 'Ese boleto no está a la venta');
+  if (tt.price_usd === null) throw conflict('price_missing', `«${tt.name}» todavía no tiene precio`);
+  if ((tt.sale_from && now < tt.sale_from) || (tt.sale_to && now >= tt.sale_to)) throw conflict('type_out_of_dates', `«${tt.name}» está fuera de sus fechas de venta`);
+}
+/** Qué entradas trae un boleto y para qué días valen */
+export async function contents(t: Tx, eventId: string, tt: Row, day: string | null | undefined) {
+  const days = await t.rows(sql`SELECT id, day FROM event_days WHERE event_id = ${eventId} ORDER BY day`);
+  let dayIds = days.map((x) => x.id as string);
+  if (tt.access_mode === 'single_day') {
+    const chosen = days.find((x) => x.day === day);
+    if (!chosen) throw bad('day_required', 'Elige el día al que asistirá');
+    dayIds = [chosen.id];
+  } else if (day) throw bad('day_not_allowed', 'Este boleto incluye todos los días');
+  const parts = (await t.rows(sql`SELECT component_id AS id, quantity FROM ticket_type_components WHERE ticket_type_id = ${tt.id} ORDER BY component_id`)).flatMap((c) => Array<string>(c.quantity).fill(c.id));
+  return { dayIds, typeIds: parts.length ? parts : [tt.id as string] };
+}
+/** Boletos libres. SKIP LOCKED reparte boletos distintos entre compras simultáneas */
+export const freeTickets = (t: Tx, typeId: string, n: number, now: Date) => t.rows<{ id: string }>(sql`SELECT k.id FROM tickets k JOIN ticket_batches b ON b.id = k.batch_id WHERE k.ticket_type_id = ${typeId} AND k.status = 'available'
+  AND (b.valid_from IS NULL OR b.valid_from <= ${now}) AND (b.valid_to IS NULL OR b.valid_to > ${now}) LIMIT ${n} FOR UPDATE OF k SKIP LOCKED`);
+/** Avisos de pago repetido, en ventas y en pedidos de la web. La vista debe estar abierta a todas las tiendas */
+export async function repeated(t: Tx, method: string, reference: string | null, sha: Buffer | null, exceptOrder: string | null = null) {
+  const x = (await t.one(sql`SELECT
+    EXISTS (SELECT 1 FROM payments p JOIN sales s ON s.id = p.sale_id WHERE p.method_key = ${method} AND p.reference = ${reference}::text AND s.web_order_id IS DISTINCT FROM coalesce(${exceptOrder}::uuid, gen_random_uuid()))
+      OR EXISTS (SELECT 1 FROM web_orders WHERE method_key = ${method} AND reference = ${reference}::text AND status = 'pending' AND id IS DISTINCT FROM ${exceptOrder}::uuid) AS ref,
+    EXISTS (SELECT 1 FROM payment_receipts c JOIN payments p ON p.receipt_id = c.id WHERE c.sha256 = ${sha}::bytea)
+      OR EXISTS (SELECT 1 FROM web_orders WHERE receipt_sha = ${sha}::bytea AND id IS DISTINCT FROM ${exceptOrder}::uuid) AS photo`))!;
+  return [...(x.ref ? ['reference_repeated'] : []), ...(x.photo ? ['receipt_repeated'] : [])];
+}
+interface Issue {
+  ev: Row; shop: Row; tt: Row; sellerId: string; buyerId: string; forBuyer: boolean; people: Person[]; ticketId: string; dayIds: string[]; typeIds: string[]; key: string; fingerprint: Buffer; privacyAt: Date;
+  payment: { key: string; label: string; usd: number; rate: number | null; bs: number | null; reference: string | null; receiptId: string | null; warnings: string[]; verifiedAt?: Date };
+  order?: { id: string; price: number };
+}
+/** Convierte un boleto apartado en una venta con su pago, sus entradas y sus QR */
+export async function issue(t: Tx, d: Deps, o: Issue) {
+  const now = d.now(), p = o.payment;
+  const sale = (await t.one(sql`INSERT INTO sales (event_id, op_code, shop_id, seller_id, buyer_id, ticket_type_id, price_usd, commission_usd, idempotency_key, request_hash, privacy_accepted_at, web_order_id, created_at)
+    VALUES (${o.ev.id}, ${newCode('OP')}, ${o.shop.id}, ${o.sellerId}, ${o.buyerId}, ${o.tt.id}, ${o.order?.price ?? o.tt.price_usd}, ${o.shop.commission_usd}, ${o.key}, ${o.fingerprint}, ${o.privacyAt}, ${o.order?.id ?? null}, ${now}) RETURNING id, op_code`))!;
+  await t.run(sql`INSERT INTO payments (sale_id, shop_id, method_key, method_label, amount_usd, bs_per_usd, amount_bs, reference, receipt_id, warnings, status, reviewed_by, reviewed_at)
+    VALUES (${sale.id}, ${o.shop.id}, ${p.key}, ${p.label}, ${p.usd}, ${p.rate}, ${p.bs}, ${p.reference}, ${p.receiptId}, ${p.warnings}, ${p.verifiedAt ? 'verified' : 'reported'}, ${p.verifiedAt ? o.sellerId : null}, ${p.verifiedAt ?? null})`);
+  // Segunda barrera: si el boleto dejó de estar apartado para esto, la venta entera se deshace
+  if (!(await t.run(sql`UPDATE tickets SET status = 'sold', sale_id = ${sale.id} WHERE id = ${o.ticketId} AND status = ${o.order ? 'held' : 'available'} AND web_order_id IS NOT DISTINCT FROM ${o.order?.id ?? null}::uuid`))) throw conflict('ticket_taken', 'Ese boleto acaba de venderse. Inténtalo de nuevo.');
+  const entries = [];
+  for (const [i, x] of o.people.entries()) {
+    const personId = o.forBuyer && i === 0 ? o.buyerId : await insertPerson(t, d.crypto, x);
+    entries.push(await createEntry(t, d, { eventId: o.ev.id, ticketId: o.ticketId, saleId: sale.id, seq: i + 1, typeId: o.typeIds[i]!, person: x, personId, dayIds: o.dayIds, by: o.sellerId }));
   }
-  await notify(t, d, 'ticket', b.buyer.email!, { event: ev.name, opCode: sale.op_code, type: tt.name, entries: entries.map(({ name, code, url }) => ({ name, code, url })) });
-  await audit(t, d, r, 'sale.created', { entity: 'sale', id: sale.id, shopId: shop.id, eventId: ev.id, suspicious: warnings.length > 0, detail: { opCode: sale.op_code, type: tt.key, method: m.key, amountUsd: q.usd, warnings } });
-  return sale.id as string;
+  return { id: sale.id as string, opCode: sale.op_code as string, entries };
 }
 
 async function designsOf(t: Tx, saleId: string) {

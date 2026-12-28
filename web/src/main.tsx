@@ -11,6 +11,7 @@ import { go, Loading, MeContext, Modal, Toaster, toast, usePath, type Me, type U
 
 // Cada rol descarga solo sus pantallas
 const Admin = lazy(() => import('./admin/index.tsx')), Sale = lazy(() => import('./sale.tsx').then((m) => ({ default: m.Sale }))), CheckIn = lazy(() => import('./checkin.tsx').then((m) => ({ default: m.CheckIn })));
+const Buy = lazy(() => import('./buy.tsx').then((m) => ({ default: m.Buy }))), OrderStatus = lazy(() => import('./buy.tsx').then((m) => ({ default: m.OrderStatus })));
 const ShopHome = lazy(() => import('./shop.tsx').then((m) => ({ default: m.ShopHome }))), Award = lazy(() => import('./shop.tsx').then((m) => ({ default: m.Award })));
 
 class Guard extends Component<{ children: ReactNode }, { bad: boolean }> {
@@ -42,6 +43,8 @@ function Screen({ path, me }: { path: string; me: Me }) {
   if (path === '/invitacion') return <Invitation />;
   if (path === '/mi-boleto') return <TicketLink />;
   if (path === '/entrar') return <Login />;
+  if (path === '/comprar') return <Buy />;
+  if (path === '/pedido') return <OrderStatus />;
   if (me.kind === 'participant') return path === '/pase' ? <PassScreen /> : <Go to="/pase" />;
   if (!me.user) return <Go to="/entrar" />;
   const u = me.user;

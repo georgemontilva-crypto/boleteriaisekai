@@ -55,3 +55,12 @@
 - **El QR recién leído se ignora hasta que sale de la cámara.** Sin esto, al confirmar un ingreso aparecía de inmediato «ya utilizada».
 - **El arte en PDF se convierte en imagen en el navegador.** El servidor solo recibe imágenes y las vuelve a generar.
 - **«Hoy» y todas las horas son las de Venezuela según el servidor**, aunque el teléfono tenga otra zona o la fecha mal puesta.
+
+## Venta en la web
+
+- **El pedido no es una venta.** Aparta los boletos (`held`) y guarda los datos cifrados. La venta, las entradas y los QR nacen al confirmar el pago, en una sola transacción.
+- **Un pedido, un pago, hasta seis boletos.** Al aprobarlo se crea una venta por boleto, cada una con su copia del comprobante, para que anular o corregir una no toque las demás.
+- **Los apartados no vencen solos.** La persona ya dijo que pagó: soltar su boleto sin mirar el banco sería peor que esperar. Administración aprueba o rechaza.
+- **Solo métodos con cuenta cargada y con referencia o foto.** Así el efectivo y Cashea quedan fuera de la web sin una lista aparte.
+- **La foto viaja con el pedido.** No existe una subida suelta de archivos para quien no tiene sesión.
+- **«Venta en la web» es una tienda sin vendedores.** Entra en los mismos reportes. La base impide venderle a mano, y admite un cupo si se le pone.

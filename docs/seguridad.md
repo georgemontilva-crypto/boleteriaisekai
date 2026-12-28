@@ -33,3 +33,10 @@ Ningún sistema es imposible de vulnerar. Este documento dice qué protege la pl
 - Los límites por dirección IP se cuentan en cada copia del servidor. Los bloqueos por cuenta y por códigos desconocidos sí son globales.
 - Quien administra el servidor y tiene las claves puede descifrar los datos.
 - Falta la revisión externa de seguridad (Fase 5).
+
+## Compra pública
+
+- Cualquiera puede enviar un pedido, así que hay topes: 6 boletos por pedido, 3 pedidos en revisión por cédula o correo (con candado, aunque lleguen a la vez) y 60 envíos cada 10 minutos por conexión.
+- El precio, el recargo y la tasa los pone el servidor. Lo que mande el navegador se ignora.
+- El enlace del pedido es secreto, va después de `#` y no muestra cédulas, teléfonos ni QR.
+- **Riesgo que queda:** alguien con muchas cédulas, correos y conexiones distintas podría apartar boletos con pagos falsos. Se ve en el panel, se puede pausar la venta en la web con un toque y rechazar libera los boletos. Si pasa, el siguiente paso es una verificación contra robots.

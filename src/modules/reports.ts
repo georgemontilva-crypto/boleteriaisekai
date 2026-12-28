@@ -85,7 +85,7 @@ export function reportRoutes(app: App, d: Deps) {
         (SELECT count(DISTINCT c.entitlement_id)::int FROM check_ins c JOIN ticket_entitlements e ON e.id = c.entitlement_id WHERE e.event_id = ${ev}) AS "entriesUsed",
         (SELECT count(DISTINCT profile_id)::int FROM ticket_entitlements WHERE event_id = ${ev} AND status <> 'revoked') AS "uniqueAttendees",
         (SELECT coalesce(sum(p.amount_usd), 0) FROM payments p JOIN sales s ON s.id = p.sale_id WHERE s.event_id = ${ev} AND s.status = 'confirmed') AS "revenueUsd",
-        (SELECT count(*)::int FROM payments p JOIN sales s ON s.id = p.sale_id WHERE s.event_id = ${ev} AND s.status = 'confirmed' AND p.status = 'reported') AS "paymentsToReview",
+        (SELECT count(*)::int FROM payments p JOIN sales s ON s.id = p.sale_id WHERE s.event_id = ${ev} AND s.status = 'confirmed' AND p.status = 'reported') AS "paymentsToReview", (SELECT count(*)::int FROM web_orders WHERE event_id = ${ev} AND status = 'pending') AS "ordersToReview",
         (SELECT count(*)::int FROM participant_profiles WHERE event_id = ${ev}) AS profiles, (SELECT coalesce(sum(xp), 0)::int FROM experience_transactions WHERE event_id = ${ev}) AS xp,
         (SELECT count(*)::int FROM mission_completions c JOIN missions m ON m.id = c.mission_id WHERE m.event_id = ${ev}) AS "missionsCompleted",
         (SELECT count(*)::int FROM shops WHERE event_id = ${ev} AND status = 'active' AND category <> 'patrocinador') AS "activeShops", (SELECT count(*)::int FROM shops WHERE event_id = ${ev} AND status = 'active' AND category = 'patrocinador') AS "activeSponsors",

@@ -47,12 +47,20 @@ La imagen de producción sí está comprobada: GitHub la construye, la arranca c
 
 - Conexión con los stands de `isekai-store`: funciona en producción desde el 27 de diciembre de 2026. Falta aprobar la primera tienda real.
 
+## Venta en la web al público
+
+Construida y probada con PostgreSQL y Chrome reales (`test/web.test.ts`, `test/navegador-web.test.ts`): `/comprar`, `/pedido` y el panel «Pedidos de la web». Falta:
+
+- Una compra real de punta a punta, con foto desde un teléfono y correo recibido.
+- Binance Pay se confirma a mano. La web anterior verificaba solo el número de transacción; esa conexión no se trajo.
+- Cashea no se ofrece al público: no tiene una cuenta que mostrar ni conexión automática.
+
 ## No construido todavía
 
-- **Venta por la web al público.** No tenía pantallas en el diseño aprobado. La regla sí está decidida: el QR sale solo después de verificar el pago
+
 - Crear otra edición del evento desde el panel: la API lo permite, falta la pantalla
 - Fila virtual, revisión externa de seguridad (Fase 5)
-- Traer los datos de `isekai-store` y cerrar la venta allí (Fase 7)
+- Traer los datos de `isekai-store` (Fase 7). La venta allí se cierra al publicar el botón que trae a `/comprar`
 - Validar sin internet: se dejó fuera a propósito hasta que la validación en línea esté probada
 
 ## Decisiones que faltan

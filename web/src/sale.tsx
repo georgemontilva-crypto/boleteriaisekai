@@ -4,20 +4,20 @@ import { DocumentInput } from './access.tsx';
 import { bs, dayName, usd } from './format.ts';
 import { A, can, copy, Field, go, ICON, Icon, Loading, Logo, Problem, Qr, toast, useAction, useData, useUser, type Design } from './ui.tsx';
 
-interface Person { firstName: string; lastName: string; type: string; number: string; phone: string; email: string; guardianName: string }
-interface Type { id: string; name: string; priceUsd: number | null; needsDay: boolean; entries: number; perks: string | null; unavailable: string | null; payments: { method: string; usd: number; bs: number | null; allowed: boolean }[] }
-interface Method { key: string; label: string; currency: string; needsReference: boolean; needsReceipt: boolean; minUsd: number; surchargePct: number; instructions: string | null; account: { label: string; value: string }[] }
-interface Options { shop: { id: string; name: string; remaining: number | null }; days: { day: string }[]; bsPerUsd: number | null; types: Type[]; methods: Method[] }
+export interface Person { firstName: string; lastName: string; type: string; number: string; phone: string; email: string; guardianName: string }
+export interface Type { id: string; name: string; priceUsd: number | null; needsDay: boolean; entries: number; perks: string | null; unavailable: string | null; payments: { method: string; usd: number; bs: number | null; allowed: boolean }[] }
+export interface Method { key: string; label: string; currency: string; needsReference: boolean; needsReceipt: boolean; minUsd: number; surchargePct: number; instructions: string | null; account: { label: string; value: string }[] }
+export interface Options { shop: { id: string; name: string; remaining: number | null }; days: { day: string }[]; bsPerUsd: number | null; types: Type[]; methods: Method[] }
 interface Sold { id: string; opCode: string; type: string; buyer: { name: string }; payment: { amountUsd: number }; entries: { id: string; code: string; type: string; date: string; qr?: string; design: Design; attendee: { name: string; document: string } }[] }
-interface Draft { step: number; typeId: string; day: string; buyer: Person; forBuyer: boolean | null; people: Person[]; method: string; reference: string; receiptId: string; thumb: string; sent: { key: string; body: string } | null }
+export interface Draft { step: number; typeId: string; day: string; buyer: Person; forBuyer: boolean | null; people: Person[]; method: string; reference: string; receiptId: string; thumb: string; sent: { key: string; body: string } | null }
 
 const nobody = (): Person => ({ firstName: '', lastName: '', type: 'V', number: '', phone: '', email: '', guardianName: '' });
 const fresh = (): Draft => ({ step: 0, typeId: '', day: '', buyer: nobody(), forBuyer: null, people: [], method: '', reference: '', receiptId: '', thumb: '', sent: null });
 const DRAFT = 'iw-venta';
 const TITLES = ['Nueva venta', 'Comprador', '¿Quién asistirá?', 'Pago', 'Revisa y confirma'];
-const nameOf = (p: Person) => `${p.firstName} ${p.lastName}`.trim();
-const docOf = (p: Person) => (p.type === 'M' ? 'Menor, repr. ' : p.type + '-') + p.number;
-const TONES = ['#a78bfa', '#a78bfa', '#ff3b4e', '#ff3b4e', '#e5007d'];
+export const nameOf = (p: Person) => `${p.firstName} ${p.lastName}`.trim();
+export const docOf = (p: Person) => (p.type === 'M' ? 'Menor, repr. ' : p.type + '-') + p.number;
+export const TONES = ['#a78bfa', '#a78bfa', '#ff3b4e', '#ff3b4e', '#e5007d'];
 
 /** Lo mismo que exige el servidor, para avisar antes y en el campo correcto */
 function faults(p: Person, mail: boolean) {
@@ -50,7 +50,7 @@ export function Sale() {
   if (!shopId) return <div className="phone"><Header title="¿Desde qué tienda?" back={() => go(all ? '/admin' : '/tienda')} /><main>{list.map((s) => <button key={s.id} className="pick" onClick={() => setShopId(s.id)}>{s.name}</button>)}{!list.length && <p className="soft">Ninguna tienda tuya puede vender boletos ahora.</p>}</main></div>;
   return <Flow key={shopId} shopId={shopId} home={u.shops.some((s) => s.id === shopId) ? '/tienda' : '/admin/ventas'} />;
 }
-const Header = ({ title, over, back }: { title: string; over?: string; back?: () => void }) => <header>{back && <button type="button" className="back" aria-label="Volver" onClick={back}><Icon d={ICON.back} /></button>}<div className="stack grow g2">{over && <span className="dim" style={{ fontSize: 13 }}>{over}</span>}<h1>{title}</h1></div><Logo /></header>;
+export const Header = ({ title, over, back }: { title: string; over?: string; back?: () => void }) => <header>{back && <button type="button" className="back" aria-label="Volver" onClick={back}><Icon d={ICON.back} /></button>}<div className="stack grow g2">{over && <span className="dim" style={{ fontSize: 13 }}>{over}</span>}<h1>{title}</h1></div><Logo /></header>;
 
 function Flow({ shopId, home }: { shopId: string; home: string }) {
   const { data: o, error: loadError, reload } = useData<Options>('/sales/options?shopId=' + shopId);
@@ -110,12 +110,14 @@ function Flow({ shopId, home }: { shopId: string; home: string }) {
     <footer><button type="button" className="pri block" disabled={!!stop || busy || shooting} onClick={d.step === 4 ? confirm : next}>{busy ? 'Guardando la venta…' : shooting ? 'Subiendo la foto…' : stop || (d.step === 4 ? waiting && error ? 'Reintentar' : `Confirmar venta de ${usd(pay!.usd)}` : 'Continuar')}</button></footer>
   </div>;
 }
-const Thumb = ({ src }: { src: string }) => src ? <img src={src} alt="Comprobante del pago" style={{ width: 60, height: 80, objectFit: 'cover', borderRadius: 8 }} /> : <span className="card" style={{ width: 60, height: 80, padding: 0 }} />;
+export const Thumb = ({ src }: { src: string }) => src ? <img src={src} alt="Comprobante del pago" style={{ width: 60, height: 80, objectFit: 'cover', borderRadius: 8 }} /> : <span className="card" style={{ width: 60, height: 80, padding: 0 }} />;
 
-function Payment({ o, type, d, set, shopId, onBusy }: { o: Options; type: Type; d: Draft; set: (x: Partial<Draft>) => void; shopId: string; onBusy: (b: boolean) => void }) {
+/** `keep`: en la compra pública la foto no se sube sola, viaja con el pedido */
+export function Payment({ o, type, d, set, shopId, onBusy, keep }: { o: Pick<Options, 'methods'>; type: Type; d: Pick<Draft, 'method' | 'reference' | 'receiptId' | 'thumb'>; set: (x: Partial<Draft>) => void; shopId?: string; onBusy: (b: boolean) => void; keep?: (b: Blob) => void }) {
   const m = o.methods.find((x) => x.key === d.method), pay = type.payments.find((p) => p.method === d.method), [state, setState] = useState(''), blob = useRef<Blob | null>(null);
   useEffect(() => { if (!d.method) { const ok = o.methods.filter((x) => type.payments.find((p) => p.method === x.key)?.allowed); if (ok.length === 1) set({ method: ok[0]!.key }); } }, []);
   const upload = async (b: Blob) => {
+    if (keep) { keep(b); set({ receiptId: 'foto' }); setState(''); return; }
     blob.current = b; onBusy(true); setState('Subiendo la foto…');
     try { const form = new FormData(); form.append('file', b, 'comprobante.jpg'); const r = await api<{ id: string }>('POST', '/receipts?shopId=' + shopId, undefined, { form, safe: true }); set({ receiptId: r.id }); setState(''); }
     catch (e) { setState(say(e)); } finally { onBusy(false); }

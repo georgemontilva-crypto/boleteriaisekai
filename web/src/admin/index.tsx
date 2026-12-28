@@ -5,6 +5,7 @@ import { A, can, ICON, Icon, Logo, useUser } from '../ui.tsx';
 import { Batches } from './batches.tsx';
 import { Accounts, Schedule } from './config.tsx';
 import { LevelPass, Raffle } from './game.tsx';
+import { Orders } from './orders.tsx';
 import { Reports, Summary } from './reports.tsx';
 import { Sales } from './sales.tsx';
 import { Team } from './team.tsx';
@@ -14,6 +15,7 @@ const NAV: { group: string; items: { to: string; label: string; perm: string; el
   { group: '', items: [{ to: '/admin', label: 'Resumen', perm: 'reports.read', el: () => <Summary /> }] },
   { group: 'Boletería', items: [
     { to: '/admin/lotes', label: 'Generador de boletería', perm: 'tickets.manage', el: () => <Batches /> }, { to: '/admin/boleto', label: 'Diseño del boleto', perm: 'tickets.manage', el: () => <Template /> },
+    { to: '/admin/pedidos', label: 'Pedidos de la web', perm: 'payments.review', el: () => <Orders /> },
     { to: '/admin/ventas', label: 'Ventas y asistentes', perm: 'sales.read_all', el: () => <Sales /> }, { to: '/admin/cobros', label: 'Cuentas de cobro', perm: 'payments.manage', el: () => <Accounts /> }] },
   { group: 'Evento', items: [
     { to: '/admin/fechas', label: 'Fechas y módulos', perm: 'events.manage', el: () => <Schedule /> }, { to: '/admin/level-pass', label: 'Level Pass', perm: 'missions.manage', el: () => <LevelPass /> }, { to: '/admin/sorteo', label: 'Sorteo final', perm: 'raffle.manage', el: () => <Raffle /> }] },

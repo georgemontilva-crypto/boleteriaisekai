@@ -25,7 +25,7 @@ export function Login() {
   if (noMail) return <NoMail back={() => setNoMail(false)} />;
   return <Frame title="Entra a Isekai World">
     <div className="two" role="radiogroup" aria-label="¿Quién eres?">{([[false, 'Tengo un boleto'], [true, 'Soy del equipo']] as const).map(([v, t]) => <button key={t} type="button" role="radio" aria-checked={team === v} className="pick" onClick={() => pick(v)}>{t}</button>)}</div>
-    {team ? <TeamLogin /> : <><TicketLogin /><button type="button" className="btn link" style={{ alignSelf: 'flex-start', padding: 0 }} onClick={() => setNoMail(true)}>Tengo un boleto sin correo</button></>}
+    {team ? <TeamLogin /> : <><TicketLogin /><button type="button" className="btn link" style={{ alignSelf: 'flex-start', padding: 0 }} onClick={() => setNoMail(true)}>Tengo un boleto sin correo</button><A href="/comprar" className="btn">Comprar boletos</A></>}
     <A href="/privacidad" className="small">Aviso de privacidad</A>
   </Frame>;
 }
@@ -107,7 +107,7 @@ export function Account() {
 function Enroll() {
   const me = useMe(), [password, setPassword] = useState(''), [k, setK] = useState<{ secret: string; uri: string } | null>(null), [totp, setTotp] = useState(''), { busy, error, run } = useAction();
   if (!k) return <form className="card stack g12" onSubmit={submit(() => run(async () => setK(await post('/auth/totp/enroll', { password }))))}><h2>Segundo factor</h2><p className="soft mid">Además de tu contraseña, pedirá un código de una aplicación como Google Authenticator.</p>
-    <Field label="Confirma tu contraseña" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required /><Problem>{error}</Problem><button className="pri sm" disabled={busy}>Activar</button></form>;
+    <Field label="Confirma tu contraseña" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required /><Problem>{error}</Problem><button className="pri sm" disabled={busy}>Mostrar código QR</button></form>;
   return <form className="card stack g12" onSubmit={submit(() => run(async () => { await post('/auth/totp/confirm', { totp: totp.replace(/\s/g, '') }); toast('Segundo factor activado'); await me.refresh(); go('/', { replace: true }); }))}><h2>Agrega la cuenta</h2>
     <p className="soft mid">Escanea este código desde la aplicación. Si estás en este mismo teléfono, ábrela con el botón o copia la clave.</p>
     <div style={{ width: 200, alignSelf: 'center' }}><Qr value={k.uri} label="Código para la aplicación de segundo factor" /></div>

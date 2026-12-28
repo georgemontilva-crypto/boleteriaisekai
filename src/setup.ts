@@ -18,6 +18,7 @@ export async function seedEvent(t: Tx) {
     (${ev}, 'pago_movil', 'Pago Móvil', false, 'VES', 0, 0, true, true, NULL, 1), (${ev}, 'binance', 'Binance Pay', false, 'USD', 0, 0, true, true, NULL, 2),
     (${ev}, 'cashea', 'Cashea', false, 'USD', 8, 25, true, true, 'El comprador paga desde su app de Cashea. La referencia es el número de orden.', 3), (${ev}, 'efectivo', 'Efectivo', false, 'USD', 0, 0, false, false, 'Cuenta el dinero antes de continuar.', 4)`);
   await t.run(sql`INSERT INTO shops (event_id, name, category, can_sell) VALUES (${ev}, 'Taquilla propia', 'taquilla', true)`);
+  await t.run(sql`INSERT INTO shops (event_id, name, category, web) VALUES (${ev}, 'Venta en la web', 'taquilla', true)`);
   return ev;
 }
 /** Primer super administrador. Si nunca aceptó su invitación (o venció), emite otra; si ya entró, no hace nada. */

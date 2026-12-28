@@ -104,7 +104,7 @@ export function adminRoutes(app: App, d: Deps) {
     ticketQuota: z.number().int().min(0).max(100_000).nullable(), commissionUsd: z.number().min(0).max(1000), activeFrom: instant.nullable(), activeTo: instant.nullable(),
   });
   const shopView = sql`id, name, category, can_sell AS "canSell", can_grant_xp AS "canGrantXp", ticket_quota AS "ticketQuota", sold_count AS "soldCount", commission_usd AS "commissionUsd",
-    active_from AS "activeFrom", active_to AS "activeTo", status`;
+    active_from AS "activeFrom", active_to AS "activeTo", status, web`;
   app.get('/shops', { config: { access: { perm: 'shops.manage' } }, schema: tag('shops') }, async () => d.db.tx('none', async (t) => t.rows(sql`SELECT ${shopView} FROM shops WHERE event_id = ${(await currentEvent(t)).id} ORDER BY name`)));
   app.post('/shops', { config: { access: { perm: 'shops.manage' } }, schema: { ...tag('shops'), body: shopBody.partial({ canSell: true, canGrantXp: true, ticketQuota: true, commissionUsd: true, activeFrom: true, activeTo: true }) } }, async (r, reply) => d.db.tx('none', async (t) => {
     const ev = await currentEvent(t), b = r.body;
@@ -119,6 +119,7 @@ export function adminRoutes(app: App, d: Deps) {
   app.patch('/shops/:id', { config: { access: { perm: 'shops.manage' } }, schema: { ...tag('shops'), params: idParam, body: shopBody.partial().extend({ status: z.enum(['active', 'blocked']).optional() }) } }, async (r) => d.db.tx('none', async (t) => {
     const b = r.body, o = await t.one(sql`SELECT * FROM shops WHERE id = ${r.params.id} FOR UPDATE`);
     if (!o) throw notFound();
+    if (o.web && (b.canSell || b.canGrantXp)) throw bad('web_shop', 'Esta es la venta en la web: nadie vende ni otorga XP a mano desde ella');
     const quota = b.ticketQuota === undefined ? o.ticket_quota : b.ticketQuota;
     if (quota !== null && quota < o.sold_count) throw conflict('quota_below_sold', `Ya vendió ${o.sold_count} boletos: el cupo no puede ser menor`);
     const s = await t.one(sql`UPDATE shops SET name = ${b.name ?? o.name}, category = ${b.category ?? o.category}, can_sell = ${b.canSell ?? o.can_sell}, can_grant_xp = ${b.canGrantXp ?? o.can_grant_xp},

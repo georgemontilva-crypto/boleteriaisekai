@@ -15,6 +15,7 @@ import { reportRoutes } from './modules/reports.ts';
 import { salesRoutes } from './modules/sales.ts';
 import { standRoutes } from './modules/stands.ts';
 import { templateRoutes } from './modules/templates.ts';
+import { webSaleRoutes } from './modules/websales.ts';
 import { ticketRoutes } from './modules/tickets.ts';
 import { sessionGuard } from './session.ts';
 import { serveWeb, webPage } from './web.ts';
@@ -65,6 +66,7 @@ export async function buildApp(d: Deps, opts: { logger?: boolean | { stream: { w
     levelPassRoutes(api as App, d);
     reportRoutes(api as App, d);
     await salesRoutes(api as App, d);
+    webSaleRoutes(api as App, d); // después de salesRoutes: usa su lector de fotos
     templateRoutes(api as App, d);
     api.get('/openapi.json', { config: { access: { perm: 'events.manage' } }, schema: { hide: true } as object }, async () => app.swagger());
     api.get('/health', { config: { access: 'public' }, schema: { hide: true } as object }, async () => ({ ok: true }));

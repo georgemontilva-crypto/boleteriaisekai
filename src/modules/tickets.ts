@@ -13,7 +13,8 @@ export function ticketRoutes(app: App, d: Deps) {
   const typeView = sql`tt.id, tt.key, tt.name, tt.price_usd AS "priceUsd", tt.access_mode AS "accessMode", tt.quota, tt.raffle_eligible AS "raffleEligible", tt.perks, tt.active,
     tt.sale_from AS "saleFrom", tt.sale_to AS "saleTo", coalesce((SELECT sum(quantity)::int FROM ticket_type_components WHERE ticket_type_id = tt.id), 1) AS entries`;
   const counts = sql`(SELECT count(*)::int FROM tickets k WHERE k.ticket_type_id = tt.id AND k.status = 'available') AS available,
-    (SELECT count(*)::int FROM tickets k WHERE k.ticket_type_id = tt.id AND k.status = 'sold') AS sold`;
+    (SELECT count(*)::int FROM tickets k WHERE k.ticket_type_id = tt.id AND k.status = 'sold') AS sold,
+    (SELECT count(*)::int FROM tickets k WHERE k.ticket_type_id = tt.id AND k.status = 'held') AS held`;
 
   app.get('/tickets/types', { config: { access: { perm: 'tickets.manage' } }, schema: tag }, async () => d.db.tx('none', async (t) =>
     t.rows(sql`SELECT ${typeView}, ${counts} FROM ticket_types tt WHERE event_id = ${(await currentEvent(t)).id} ORDER BY sort, name`)));
@@ -43,7 +44,7 @@ export function ticketRoutes(app: App, d: Deps) {
     if (!o) throw notFound();
     const pick = <T>(v: T | undefined, old: T) => v === undefined ? old : v;
     if (b.quota) {
-      const n = (await t.one(sql`SELECT count(*)::int AS n FROM tickets WHERE ticket_type_id = ${o.id} AND status IN ('available','sold')`))!.n;
+      const n = (await t.one(sql`SELECT count(*)::int AS n FROM tickets WHERE ticket_type_id = ${o.id} AND status IN ('available','held','sold')`))!.n;
       if (n > b.quota) throw conflict('quota_below_generated', `Ya hay ${n} boletos generados: desactiva los que sobran antes de bajar el cupo`);
     }
     await t.run(sql`UPDATE ticket_types SET name = ${pick(b.name, o.name)}, price_usd = ${pick(b.priceUsd, o.price_usd)}, quota = ${pick(b.quota, o.quota)}, raffle_eligible = ${pick(b.raffleEligible, o.raffle_eligible)},
@@ -61,7 +62,7 @@ export function ticketRoutes(app: App, d: Deps) {
     const tt = await t.one(sql`SELECT * FROM ticket_types WHERE id = ${b.ticketTypeId} AND event_id = ${ev.id} FOR UPDATE`);
     if (!tt) throw notFound('Ese tipo de boleto no existe');
     if (tt.quota) {
-      const n = (await t.one(sql`SELECT count(*)::int AS n FROM tickets WHERE ticket_type_id = ${tt.id} AND status IN ('available','sold')`))!.n;
+      const n = (await t.one(sql`SELECT count(*)::int AS n FROM tickets WHERE ticket_type_id = ${tt.id} AND status IN ('available','held','sold')`))!.n;
       if (n + b.quantity > tt.quota) throw conflict('quota_exceeded', `El cupo de «${tt.name}» es ${tt.quota} y ya hay ${n} generados`);
     }
     const batch = (await t.one(sql`INSERT INTO ticket_batches (event_id, ticket_type_id, name, quantity, valid_from, valid_to, created_by)
@@ -78,7 +79,7 @@ export function ticketRoutes(app: App, d: Deps) {
   }));
   app.get('/tickets/batches', { config: { access: { perm: 'tickets.manage' } }, schema: tag }, async () => d.db.tx('none', async (t) => t.rows(sql`
     SELECT b.id, b.name, tt.name AS type, b.quantity AS generated, b.valid_from AS "validFrom", b.valid_to AS "validTo", b.created_at AS "createdAt",
-      count(*) FILTER (WHERE k.status = 'available')::int AS available, count(*) FILTER (WHERE k.status = 'sold')::int AS sold,
+      count(*) FILTER (WHERE k.status = 'available')::int AS available, count(*) FILTER (WHERE k.status = 'sold')::int AS sold, count(*) FILTER (WHERE k.status = 'held')::int AS held,
       count(*) FILTER (WHERE k.status = 'disabled')::int AS disabled, count(*) FILTER (WHERE k.status = 'void')::int AS voided,
       (SELECT count(DISTINCT c.entitlement_id)::int FROM check_ins c JOIN ticket_entitlements e ON e.id = c.entitlement_id JOIN tickets k2 ON k2.id = e.ticket_id WHERE k2.batch_id = b.id) AS used
     FROM ticket_batches b JOIN ticket_types tt ON tt.id = b.ticket_type_id LEFT JOIN tickets k ON k.batch_id = b.id

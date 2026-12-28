@@ -44,7 +44,7 @@ describe('Permisos', () => {
   it('matriz completa: cada ruta rechaza a quien no corresponde', async () => {
     // Recorre la especificación real, así que una ruta nueva entra sola en esta prueba
     const paths = (await w.root.get('/openapi.json')).body.paths as Record<string, Record<string, unknown>>;
-    const open = new Set(['POST /auth/login', 'POST /auth/logout', 'POST /auth/invite/accept', 'POST /auth/participant/request-code', 'POST /auth/participant/verify', 'POST /auth/participant/link', 'GET /events/current', 'GET /ranks', 'GET /auth/session', 'GET /ticket-art/{id}']);
+    const open = new Set(['POST /auth/login', 'POST /auth/logout', 'POST /auth/invite/accept', 'POST /auth/participant/request-code', 'POST /auth/participant/verify', 'POST /auth/participant/link', 'GET /events/current', 'GET /ranks', 'GET /auth/session', 'GET /ticket-art/{id}', 'GET /public/catalog', 'POST /public/orders', 'POST /public/orders/status']);
     const shop = ['GET /sales/options', 'POST /receipts', 'POST /sales', 'GET /sales', 'GET /sales/{id}', 'GET /sales/{id}/receipt', 'GET /sales/{id}/ticket.pdf', 'GET /sales/summary'], xp = ['POST /level-pass/lookup', 'POST /experience/award', 'GET /experience', 'GET /missions', 'POST /missions/propose'];
     const own = ['GET /auth/me', 'POST /auth/step-up', 'POST /auth/totp/enroll', 'POST /auth/totp/confirm'], allowed = { gremio: new Set([...own, ...shop, ...xp]), patrocinador: new Set([...own, ...xp]), staff: new Set([...own, 'POST /check-in/scan', 'POST /check-in/confirm', 'GET /check-in/history']) };
     const anon = new w.Client(); let n = 0;
