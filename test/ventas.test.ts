@@ -18,7 +18,7 @@ describe('Boletería', () => {
     expect(r.rows[0]).toEqual({ n: 1000, u: 1000 });
   });
   it('respeta el cupo del tipo y no deja bajar de lo generado', async () => {
-    expect((await w.root.post('/tickets/batches', { ticketTypeId: t.vip_2, quantity: 46, name: 'VIP' })).body.error).toBe('quota_exceeded');
+    expect((await w.root.post('/tickets/batches', { ticketTypeId: t.vip_2, quantity: 21, name: 'VIP' })).body.error).toBe('quota_exceeded');
     expect((await w.root.patch('/tickets/types/' + t.fan_box, { quota: 5 })).body.error).toBe('quota_below_generated');
   });
   it('desactiva solo los no vendidos y la descarga del lote no contiene ningún QR', async () => {
@@ -59,8 +59,12 @@ describe('Venta', () => {
     expect(r.body.entries[0].type).toBe('General 2 días');
     expect((await ana.post('/sales', saleOf(t.fan_box!), key())).body.error).toBe('attendees');
   });
-  it('no vende un tipo sin precio', async () => {
-    expect((await ana.post('/sales', saleOf(t.vip_1!, { day: '2027-08-14' }), key())).body.error).toBe('price_missing');
+  it('no vende un tipo apagado ni uno sin precio', async () => {
+    const vip = () => ana.post('/sales', saleOf(t.vip_1!, { day: '2027-08-14' }), key());
+    expect((await vip()).body.error).toBe('type_unavailable');   // la zona VIP es solo de 2 días
+    expect((await w.root.patch('/tickets/types/' + t.vip_1, { active: true })).status).toBe(200);
+    expect((await vip()).body.error).toBe('price_missing');
+    await w.root.patch('/tickets/types/' + t.vip_1, { active: false });
   });
   it('repetir la misma petición devuelve la misma venta; con otros datos, la rechaza', async () => {
     const k = key(), b = saleOf(t.general_2!), before = await count('SELECT count(*) FROM sales');

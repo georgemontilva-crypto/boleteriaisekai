@@ -10,9 +10,9 @@ export async function seedEvent(t: Tx) {
   const ev = (await t.one(sql`INSERT INTO events (slug, name, starts_on, ends_on, location, status) VALUES ('isekai-world-2027', 'Isekai World Fest 2027', '2027-08-14', '2027-08-15', 'Centro de Arte de Maracaibo Lía Bermúdez', 'active') RETURNING id`))!.id as string;
   await t.run(sql`INSERT INTO event_days (event_id, day) VALUES (${ev}, '2027-08-14'), (${ev}, '2027-08-15')`);
   await t.run(sql`INSERT INTO rank_levels SELECT ${ev}, k, p, x FROM (VALUES ('E',1,0),('D',2,60),('C',3,140),('B',4,240),('A',5,360),('S',6,500)) v(k,p,x)`);
-  await t.run(sql`INSERT INTO ticket_types (event_id, key, name, price_usd, access_mode, quota, raffle_eligible, sort) VALUES
-    (${ev}, 'general_1', 'General 1 día', 18, 'single_day', NULL, false, 1), (${ev}, 'general_2', 'General 2 días', 25, 'all_days', NULL, false, 2),
-    (${ev}, 'vip_1', 'VIP 1 día', NULL, 'single_day', NULL, false, 3), (${ev}, 'vip_2', 'VIP 2 días', 99, 'all_days', 45, true, 4), (${ev}, 'fan_box', 'Fan Box', NULL, 'all_days', 100, false, 5)`);
+  await t.run(sql`INSERT INTO ticket_types (event_id, key, name, price_usd, access_mode, quota, raffle_eligible, sort, active) VALUES
+    (${ev}, 'general_1', 'General 1 día', 18, 'single_day', NULL, false, 1, true), (${ev}, 'general_2', 'General 2 días', 25, 'all_days', NULL, false, 2, true),
+    (${ev}, 'vip_1', 'VIP 1 día', NULL, 'single_day', NULL, false, 3, false), (${ev}, 'vip_2', 'VIP 2 días', 99, 'all_days', 20, true, 4, true), (${ev}, 'fan_box', 'Fan Box', NULL, 'all_days', 100, false, 5, true)`);
   await t.run(sql`INSERT INTO ticket_type_components SELECT f.id, g.id, 2 FROM ticket_types f, ticket_types g WHERE f.event_id = ${ev} AND g.event_id = ${ev} AND f.key = 'fan_box' AND g.key = 'general_2'`);
   await t.run(sql`INSERT INTO payment_methods (event_id, key, label, enabled, currency, surcharge_pct, min_usd, needs_reference, needs_receipt, instructions, sort) VALUES
     (${ev}, 'pago_movil', 'Pago Móvil', false, 'VES', 0, 0, true, true, NULL, 1), (${ev}, 'binance', 'Binance Pay', false, 'USD', 0, 0, true, true, NULL, 2),

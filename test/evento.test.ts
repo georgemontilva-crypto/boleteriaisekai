@@ -18,7 +18,7 @@ beforeAll(async () => {
   ana = await w.user('gremio', [kaito.id]); leo = await w.user('gran_gremio', [nebula.id]);
   const both = [{ day: '2027-08-14', gate: 'Puerta 1' }, { day: '2027-08-15', gate: 'Puerta 1' }];
   dani = await w.user('staff', [], both); rafa = await w.user('staff', [], [{ day: '2027-08-14', gate: 'Puerta 2' }]);
-  for (const k of ['general_1', 'general_2', 'vip_2', 'fan_box']) await w.batch(t[k]!, 40);
+  for (const k of ['general_1', 'general_2', 'vip_2', 'fan_box']) await w.batch(t[k]!, k === 'vip_2' ? 20 : 40);
 });
 afterAll(() => w.close());
 

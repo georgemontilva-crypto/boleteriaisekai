@@ -66,7 +66,8 @@ Construida y probada con PostgreSQL y Chrome reales (`test/web.test.ts`, `test/n
 ## Decisiones que faltan
 
 - Si las tiendas pueden cobrar en efectivo. El método existe, pero viene **desactivado**
-- Precio de VIP 1 día y de Fan Box. Sin precio, el sistema no los vende
+- Precio de Fan Box. Sin precio, el sistema no lo vende
+- VIP: 20 de 2 días, los lugares de la zona VIP. «VIP 1 día» existe pero está apagado (actualización 007)
 - Arte oficial del boleto
 - Texto legal del aviso de privacidad: el actual es un borrador que describe lo que hace el sistema y debe revisarlo un abogado
 - Si ya se vendieron boletos en `isekai-store`
