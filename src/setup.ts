@@ -7,7 +7,7 @@ import { publicKey } from './stands.ts';
 
 /** Crea la edición 2027 con sus tipos de boleto, rangos y métodos de cobro (sin cuentas: se cargan en el panel). */
 export async function seedEvent(t: Tx) {
-  const ev = (await t.one(sql`INSERT INTO events (slug, name, starts_on, ends_on, location, status) VALUES ('isekai-world-2027', 'Isekai World Fest 2027', '2027-08-14', '2027-08-15', 'Centro de Arte de Maracaibo Lía Bermúdez', 'active') RETURNING id`))!.id as string;
+  const ev = (await t.one(sql`INSERT INTO events (slug, name, starts_on, ends_on, location, status) VALUES ('isekai-world-2027', 'Isekai World Fest 2027', '2027-08-14', '2027-08-15', 'Maracaibo, Venezuela', 'active') RETURNING id`))!.id as string;
   await t.run(sql`INSERT INTO event_days (event_id, day) VALUES (${ev}, '2027-08-14'), (${ev}, '2027-08-15')`);
   await t.run(sql`INSERT INTO rank_levels SELECT ${ev}, k, p, x FROM (VALUES ('E',1,0),('D',2,60),('C',3,140),('B',4,240),('A',5,360),('S',6,500)) v(k,p,x)`);
   await t.run(sql`INSERT INTO ticket_types (event_id, key, name, price_usd, access_mode, quota, raffle_eligible, sort, active) VALUES
